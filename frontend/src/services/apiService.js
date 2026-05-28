@@ -1,10 +1,35 @@
 /**
  * API Service
- * Centralized API communication with the backend
+ * Centralized API communication with the backend.
  */
 
 const DEFAULT_API_URL = '/api';
 const API_URL = (import.meta.env.VITE_API_URL || DEFAULT_API_URL).replace(/\/$/, '');
+
+const toQueryString = (params = {}) => {
+  const searchParams = new URLSearchParams();
+
+  Object.entries(params).forEach(([key, value]) => {
+    if (
+      value === undefined ||
+      value === null ||
+      value === '' ||
+      (Array.isArray(value) && value.length === 0)
+    ) {
+      return;
+    }
+
+    if (Array.isArray(value)) {
+      value.forEach((entry) => searchParams.append(key, entry));
+      return;
+    }
+
+    searchParams.append(key, value);
+  });
+
+  const queryString = searchParams.toString();
+  return queryString ? `?${queryString}` : '';
+};
 
 class ApiService {
   constructor() {
@@ -112,7 +137,6 @@ class ApiService {
     return path;
   }
 
-  // Authentication
   register(userData) {
     return this.request('/auth/register', {
       method: 'POST',
@@ -139,7 +163,6 @@ class ApiService {
     });
   }
 
-  // User Profile
   getUserProfile() {
     return this.request('/users/profile', {
       method: 'GET',
@@ -168,6 +191,33 @@ class ApiService {
     });
   }
 
+  updateAutomationSettings(settings) {
+    return this.request('/users/automation-settings', {
+      method: 'PUT',
+      body: JSON.stringify(settings),
+    });
+  }
+
+  addExperience(experienceData) {
+    return this.request('/users/experience', {
+      method: 'POST',
+      body: JSON.stringify(experienceData),
+    });
+  }
+
+  updateExperience(experienceIndex, experienceData) {
+    return this.request(`/users/experience/${experienceIndex}`, {
+      method: 'PUT',
+      body: JSON.stringify(experienceData),
+    });
+  }
+
+  deleteExperience(experienceIndex) {
+    return this.request(`/users/experience/${experienceIndex}`, {
+      method: 'DELETE',
+    });
+  }
+
   addSkill(skillData) {
     return this.request('/users/skills', {
       method: 'POST',
@@ -175,10 +225,21 @@ class ApiService {
     });
   }
 
-  // Jobs
+  updateSkill(skillIndex, skillData) {
+    return this.request(`/users/skills/${skillIndex}`, {
+      method: 'PUT',
+      body: JSON.stringify(skillData),
+    });
+  }
+
+  deleteSkill(skillIndex) {
+    return this.request(`/users/skills/${skillIndex}`, {
+      method: 'DELETE',
+    });
+  }
+
   searchJobs(filters) {
-    const params = new URLSearchParams(filters);
-    return this.request(`/jobs/search?${params}`, {
+    return this.request(`/jobs/search${toQueryString(filters)}`, {
       method: 'GET',
     });
   }
@@ -203,10 +264,14 @@ class ApiService {
     });
   }
 
-  // Applications
+  getSavedJobs() {
+    return this.request('/jobs/saved', {
+      method: 'GET',
+    });
+  }
+
   getApplications(filters = {}) {
-    const params = new URLSearchParams(filters);
-    return this.request(`/applications?${params}`, {
+    return this.request(`/applications${toQueryString(filters)}`, {
       method: 'GET',
     });
   }

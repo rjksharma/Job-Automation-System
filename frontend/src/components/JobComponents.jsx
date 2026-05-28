@@ -1,215 +1,295 @@
-import React, { useState } from 'react';
-import { Button, Card, Input, Alert } from './common/UI';
-import { FiMapPin, FiBriefcase, FiDollarSign, FiTrendingUp } from 'react-icons/fi';
+import React, { useEffect, useState } from 'react';
+import {
+  FiBookmark,
+  FiBriefcase,
+  FiCheckCircle,
+  FiDollarSign,
+  FiExternalLink,
+  FiGlobe,
+  FiMail,
+  FiMapPin,
+  FiSend,
+  FiStar,
+  FiTrendingUp,
+} from 'react-icons/fi';
+import { Badge, Button, Card, EmptyState, Input, Select, Spinner } from './common/UI';
+import {
+  formatCurrency,
+  formatExperienceRange,
+  formatLocation,
+  formatRelativeDate,
+} from '../utils/helpers.js';
 
-/**
- * Job Card Component
- */
-export const JobCard = ({ job, onApply, isSaved = false, onSave }) => {
-  const [isApplying, setIsApplying] = useState(false);
+const getSourceTone = (source) => {
+  const normalizedSource = String(source || '').toLowerCase();
 
-  const handleApply = async () => {
-    setIsApplying(true);
-    try {
-      await onApply(job._id);
-    } finally {
-      setIsApplying(false);
-    }
-  };
+  if (normalizedSource.includes('linkedin')) return 'brand';
+  if (normalizedSource.includes('naukri')) return 'warning';
+  if (normalizedSource.includes('official') || normalizedSource.includes('career')) return 'success';
 
-  return (
-    <Card className="hover:shadow-lg transition-shadow">
-      <div className="flex justify-between items-start mb-3">
-        <div>
-          <h3 className="text-lg font-bold text-gray-900">{job.title}</h3>
-          <p className="text-gray-600">{job.company}</p>
-        </div>
-        {onSave && (
-          <button
-            onClick={() => onSave(job._id)}
-            className={`text-2xl ${isSaved ? 'text-red-500' : 'text-gray-300'}`}
-          >
-            ♥
-          </button>
-        )}
-      </div>
-
-      <div className="space-y-2 text-sm text-gray-600 mb-4">
-        {job.location && (
-          <div className="flex items-center gap-2">
-            <FiMapPin className="w-4 h-4" />
-            <span>{job.location.city}, {job.location.state}</span>
-          </div>
-        )}
-        {job.workMode && (
-          <div className="flex items-center gap-2">
-            <FiBriefcase className="w-4 h-4" />
-            <span>{job.workMode}</span>
-          </div>
-        )}
-        {job.salary && (
-          <div className="flex items-center gap-2">
-            <FiDollarSign className="w-4 h-4" />
-            <span>₹{job.salary.min} - ₹{job.salary.max}</span>
-          </div>
-        )}
-        {job.level && (
-          <div className="flex items-center gap-2">
-            <FiTrendingUp className="w-4 h-4" />
-            <span>{job.level} Level</span>
-          </div>
-        )}
-      </div>
-
-      <p className="text-gray-700 text-sm mb-4 line-clamp-3">{job.description}</p>
-
-      {job.skills && job.skills.length > 0 && (
-        <div className="mb-4">
-          <div className="flex flex-wrap gap-2">
-            {job.skills.slice(0, 3).map((skill, idx) => (
-              <span
-                key={idx}
-                className="bg-blue-100 text-blue-800 text-xs px-3 py-1 rounded-full"
-              >
-                {skill}
-              </span>
-            ))}
-            {job.skills.length > 3 && (
-              <span className="bg-gray-100 text-gray-800 text-xs px-3 py-1 rounded-full">
-                +{job.skills.length - 3} more
-              </span>
-            )}
-          </div>
-        </div>
-      )}
-
-      <div className="flex gap-2">
-        <Button
-          variant="primary"
-          size="sm"
-          onClick={handleApply}
-          disabled={isApplying}
-          className="flex-1"
-        >
-          {isApplying ? 'Applying...' : 'Apply Now'}
-        </Button>
-        <Button variant="secondary" size="sm" className="flex-1">
-          View Details
-        </Button>
-      </div>
-    </Card>
-  );
+  return 'muted';
 };
 
-/**
- * Job Search Filters Component
- */
-export const JobSearchFilters = ({ onFilter, loading = false }) => {
+const formatSalaryRange = (salary) => {
+  if (!salary || (salary.min === null && salary.max === null)) {
+    return 'Salary not disclosed';
+  }
+
+  if (salary.min !== null && salary.max !== null) {
+    return `${formatCurrency(salary.min, salary.currency)} - ${formatCurrency(salary.max, salary.currency)}`;
+  }
+
+  if (salary.min !== null) {
+    return `${formatCurrency(salary.min, salary.currency)}+`;
+  }
+
+  return formatCurrency(salary.max, salary.currency);
+};
+
+const listOrFallback = (items, fallback) => {
+  if (!items || items.length === 0) {
+    return [fallback];
+  }
+
+  return items;
+};
+
+export const JobSearchFilters = ({ onFilter, loading = false, initialFilters = {} }) => {
   const [filters, setFilters] = useState({
-    title: '',
-    location: '',
-    jobType: '',
-    minSalary: '',
-    maxSalary: '',
+    title: initialFilters.title || '',
+    company: initialFilters.company || '',
+    location: initialFilters.location || '',
+    jobType: initialFilters.jobType || '',
+    minSalary: initialFilters.minSalary || '',
+    maxSalary: initialFilters.maxSalary || '',
   });
 
-  const handleChange = (e) => {
-    const { name, value } = e.target;
-    setFilters((prev) => ({ ...prev, [name]: value }));
+  useEffect(() => {
+    setFilters({
+      title: initialFilters.title || '',
+      company: initialFilters.company || '',
+      location: initialFilters.location || '',
+      jobType: initialFilters.jobType || '',
+      minSalary: initialFilters.minSalary || '',
+      maxSalary: initialFilters.maxSalary || '',
+    });
+  }, [initialFilters]);
+
+  const handleChange = (event) => {
+    const { name, value } = event.target;
+    setFilters((current) => ({ ...current, [name]: value }));
   };
 
-  const handleSearch = () => {
+  const handleSubmit = (event) => {
+    event.preventDefault();
     onFilter(filters);
   };
 
   return (
-    <Card>
-      <h2 className="text-xl font-bold mb-4">Search Jobs</h2>
-      <div className="space-y-3">
+    <Card title="Search filters" subtitle="Tune the feed using the same signals recruiters care about.">
+      <form onSubmit={handleSubmit} className="space-y-4">
         <Input
-          label="Job Title"
+          label="Role or title"
           name="title"
           value={filters.title}
           onChange={handleChange}
-          placeholder="e.g., React Developer, Full Stack Engineer"
+          placeholder="Frontend Engineer"
         />
-
+        <Input
+          label="Company"
+          name="company"
+          value={filters.company}
+          onChange={handleChange}
+          placeholder="Google, Razorpay, CRED"
+        />
         <Input
           label="Location"
           name="location"
           value={filters.location}
           onChange={handleChange}
-          placeholder="e.g., Bangalore, Mumbai"
+          placeholder="Bengaluru, Remote"
         />
-
-        <div>
-          <label className="block font-semibold text-gray-700 mb-2">Job Type</label>
-          <select
-            name="jobType"
-            value={filters.jobType}
-            onChange={handleChange}
-            className="w-full px-4 py-2 border border-gray-300 rounded-lg"
-          >
-            <option value="">All Types</option>
-            <option value="Full-time">Full-time</option>
-            <option value="Part-time">Part-time</option>
-            <option value="Contract">Contract</option>
-            <option value="Freelance">Freelance</option>
-            <option value="Internship">Internship</option>
-          </select>
-        </div>
-
-        <div className="grid grid-cols-2 gap-3">
+        <Select
+          label="Job type"
+          name="jobType"
+          value={filters.jobType}
+          onChange={handleChange}
+          placeholder="All types"
+          options={['Full-time', 'Part-time', 'Contract', 'Freelance', 'Internship']}
+        />
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">
           <Input
-            label="Min Salary"
+            label="Min salary"
             type="number"
             name="minSalary"
             value={filters.minSalary}
             onChange={handleChange}
-            placeholder="Min"
+            placeholder="800000"
           />
           <Input
-            label="Max Salary"
+            label="Max salary"
             type="number"
             name="maxSalary"
             value={filters.maxSalary}
             onChange={handleChange}
-            placeholder="Max"
+            placeholder="1800000"
           />
         </div>
-
-        <Button
-          variant="primary"
-          onClick={handleSearch}
-          disabled={loading}
-          className="w-full"
-        >
-          {loading ? 'Searching...' : 'Search Jobs'}
+        <Button type="submit" variant="primary" className="w-full" disabled={loading}>
+          {loading ? 'Refreshing jobs...' : 'Search jobs'}
         </Button>
-      </div>
+      </form>
     </Card>
   );
 };
 
-/**
- * Job List View Component
- */
-export const JobListView = ({ jobs = [], loading = false, onApply, onSave, savedJobIds = [] }) => {
-  if (loading) {
-    return (
-      <div className="flex justify-center items-center py-12">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600" />
+export const JobCard = ({
+  job,
+  isSelected,
+  onSelect,
+  onApply,
+  isSaved = false,
+  onSave,
+  isQueued = false,
+  onToggleQueue,
+  matchScore = null,
+}) => {
+  return (
+    <button
+      type="button"
+      onClick={() => onSelect(job)}
+      className={[
+        'w-full rounded-[28px] border bg-white/90 p-5 text-left shadow-[0_18px_45px_rgba(15,23,42,0.06)] transition',
+        isSelected
+          ? 'border-[#0a66c2] shadow-[0_24px_55px_rgba(10,102,194,0.18)]'
+          : 'border-white/70 hover:border-slate-200 hover:shadow-[0_20px_45px_rgba(15,23,42,0.08)]',
+      ].join(' ')}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge tone={getSourceTone(job.source)}>{job.source || 'Job board'}</Badge>
+            {job.workMode && <Badge tone="muted">{job.workMode}</Badge>}
+            {matchScore !== null && <Badge tone="brand">{matchScore}% match</Badge>}
+          </div>
+          <h3 className="mt-3 text-lg font-semibold text-slate-900">{job.title}</h3>
+          <p className="mt-1 text-sm text-slate-500">{job.company}</p>
+        </div>
+        <button
+          type="button"
+          onClick={(event) => {
+            event.stopPropagation();
+            onSave(job._id);
+          }}
+          className={[
+            'rounded-full p-2 transition',
+            isSaved ? 'bg-rose-50 text-rose-500' : 'bg-slate-100 text-slate-400 hover:text-slate-700',
+          ].join(' ')}
+        >
+          <FiBookmark className={isSaved ? 'fill-current' : ''} />
+        </button>
       </div>
+
+      <div className="mt-4 grid gap-2 text-sm text-slate-600">
+        <div className="flex items-center gap-2">
+          <FiMapPin className="h-4 w-4 text-slate-400" />
+          <span>{formatLocation(job.location)}</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <FiBriefcase className="h-4 w-4 text-slate-400" />
+          <span>{job.jobType || 'Job type not listed'}</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <FiDollarSign className="h-4 w-4 text-slate-400" />
+          <span>{formatSalaryRange(job.salary)}</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <FiTrendingUp className="h-4 w-4 text-slate-400" />
+          <span>{job.level || 'Level not specified'}</span>
+        </div>
+      </div>
+
+      <p className="mt-4 line-clamp-3 text-sm leading-6 text-slate-600">{job.description}</p>
+
+      <div className="mt-4 flex flex-wrap gap-2">
+        {(job.skills || []).slice(0, 4).map((skill) => (
+          <Badge key={skill} tone="muted">
+            {skill}
+          </Badge>
+        ))}
+        {!job.skills?.length && <Badge tone="muted">Skills not listed</Badge>}
+      </div>
+
+      <div className="mt-5 flex flex-wrap gap-3">
+        <Button
+          variant="primary"
+          size="sm"
+          onClick={(event) => {
+            event.stopPropagation();
+            onApply(job._id);
+          }}
+        >
+          <FiSend className="h-4 w-4" />
+          Apply now
+        </Button>
+        <Button
+          variant={isQueued ? 'secondary' : 'outline'}
+          size="sm"
+          onClick={(event) => {
+            event.stopPropagation();
+            onToggleQueue(job._id);
+          }}
+        >
+          {isQueued ? 'Queued' : 'Queue auto-apply'}
+        </Button>
+      </div>
+    </button>
+  );
+};
+
+export const JobFeed = ({
+  jobs = [],
+  loading = false,
+  selectedJobId,
+  onSelect,
+  onApply,
+  onSave,
+  savedJobIds = [],
+  queuedJobIds = [],
+  onToggleQueue,
+  profile = null,
+}) => {
+  if (loading && jobs.length === 0) {
+    return (
+      <Card className="flex min-h-[360px] items-center justify-center">
+        <div className="text-center">
+          <Spinner className="mx-auto" />
+          <p className="mt-4 text-sm text-slate-500">Loading matching jobs...</p>
+        </div>
+      </Card>
     );
   }
 
   if (jobs.length === 0) {
     return (
-      <Card className="text-center py-12">
-        <p className="text-gray-500 text-lg">No jobs found. Try adjusting your search filters.</p>
-      </Card>
+      <EmptyState
+        title="No matching jobs yet"
+        description="Try widening your role or location filters, or update your profile preferences for better matches."
+      />
     );
   }
+
+  const preferredRoles = profile?.jobPreferences?.preferredRoles || [];
+  const preferredSkills = (profile?.skills || []).map((skill) => skill.skillName.toLowerCase());
+
+  const computeMatchScore = (job) => {
+    let score = 45;
+    if (preferredRoles.some((role) => job.title?.toLowerCase().includes(role.toLowerCase()))) score += 20;
+    if ((job.skills || []).some((skill) => preferredSkills.includes(skill.toLowerCase()))) score += 20;
+    if (job.workMode?.toLowerCase().includes('remote')) score += 5;
+    if (job.salary?.max) score += 10;
+    return Math.min(score, 98);
+  };
 
   return (
     <div className="space-y-4">
@@ -217,11 +297,169 @@ export const JobListView = ({ jobs = [], loading = false, onApply, onSave, saved
         <JobCard
           key={job._id}
           job={job}
+          isSelected={String(selectedJobId) === String(job._id)}
+          onSelect={onSelect}
           onApply={onApply}
           isSaved={savedJobIds.includes(job._id)}
           onSave={onSave}
+          isQueued={queuedJobIds.includes(job._id)}
+          onToggleQueue={onToggleQueue}
+          matchScore={computeMatchScore(job)}
         />
       ))}
     </div>
+  );
+};
+
+export const JobDetailPanel = ({ job, onApply, onSave, isSaved, isQueued, onToggleQueue }) => {
+  if (!job) {
+    return (
+      <EmptyState
+        title="Select a job"
+        description="Choose a role from the feed to inspect salary, contacts, work mode, and description details."
+      />
+    );
+  }
+
+  return (
+    <Card className="sticky top-28">
+      <div className="flex flex-wrap items-center gap-2">
+        <Badge tone={getSourceTone(job.source)}>{job.source || 'Job board'}</Badge>
+        {job.workMode && <Badge tone="muted">{job.workMode}</Badge>}
+        {job.level && <Badge tone="muted">{job.level}</Badge>}
+      </div>
+
+      <div className="mt-4">
+        <h2 className="text-2xl font-semibold text-slate-900">{job.title}</h2>
+        <p className="mt-1 text-sm text-slate-500">{job.company}</p>
+      </div>
+
+      <div className="mt-5 grid gap-3 text-sm text-slate-600">
+        <div className="flex items-center gap-2">
+          <FiMapPin className="h-4 w-4 text-slate-400" />
+          <span>{formatLocation(job.location)}</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <FiBriefcase className="h-4 w-4 text-slate-400" />
+          <span>{job.jobType || 'Job type not listed'}</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <FiDollarSign className="h-4 w-4 text-slate-400" />
+          <span>{formatSalaryRange(job.salary)}</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <FiTrendingUp className="h-4 w-4 text-slate-400" />
+          <span>{formatExperienceRange(job.experienceRequired)}</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <FiStar className="h-4 w-4 text-slate-400" />
+          <span>Posted {formatRelativeDate(job.postedDate || job.createdAt)}</span>
+        </div>
+      </div>
+
+      <div className="mt-6 flex flex-wrap gap-3">
+        <Button variant="primary" onClick={() => onApply(job._id)}>
+          <FiSend className="h-4 w-4" />
+          Apply manually
+        </Button>
+        <Button variant={isQueued ? 'secondary' : 'outline'} onClick={() => onToggleQueue(job._id)}>
+          {isQueued ? 'In auto-apply queue' : 'Queue auto-apply'}
+        </Button>
+        <Button variant={isSaved ? 'subtle' : 'outline'} onClick={() => onSave(job._id)}>
+          <FiBookmark className={isSaved ? 'fill-current' : ''} />
+          {isSaved ? 'Saved job' : 'Save job'}
+        </Button>
+      </div>
+
+      <section className="mt-7">
+        <h3 className="text-sm font-semibold uppercase tracking-[0.18em] text-slate-400">Job description</h3>
+        <p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-slate-600">{job.description}</p>
+      </section>
+
+      <section className="mt-7">
+        <h3 className="text-sm font-semibold uppercase tracking-[0.18em] text-slate-400">Responsibilities</h3>
+        <ul className="mt-3 space-y-2 text-sm leading-6 text-slate-600">
+          {listOrFallback(job.responsibilities, 'Responsibilities were not listed separately.').map(
+            (item, index) => (
+              <li key={`${item}-${index}`} className="rounded-2xl bg-slate-50 px-4 py-3">
+                {item}
+              </li>
+            )
+          )}
+        </ul>
+      </section>
+
+      <section className="mt-7">
+        <h3 className="text-sm font-semibold uppercase tracking-[0.18em] text-slate-400">Qualifications</h3>
+        <ul className="mt-3 space-y-2 text-sm leading-6 text-slate-600">
+          {listOrFallback(job.qualifications, 'Qualifications were not listed separately.').map(
+            (item, index) => (
+              <li key={`${item}-${index}`} className="rounded-2xl bg-slate-50 px-4 py-3">
+                {item}
+              </li>
+            )
+          )}
+        </ul>
+      </section>
+
+      <section className="mt-7">
+        <h3 className="text-sm font-semibold uppercase tracking-[0.18em] text-slate-400">Skills</h3>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {(job.skills || []).length > 0 ? (
+            job.skills.map((skill) => (
+              <Badge key={skill} tone="muted">
+                {skill}
+              </Badge>
+            ))
+          ) : (
+            <Badge tone="muted">Skills not listed</Badge>
+          )}
+        </div>
+      </section>
+
+      <section className="mt-7">
+        <h3 className="text-sm font-semibold uppercase tracking-[0.18em] text-slate-400">Contact and source</h3>
+        <div className="mt-3 space-y-3 text-sm text-slate-600">
+          {job.companyWebsite && (
+            <a
+              href={job.companyWebsite}
+              target="_blank"
+              rel="noreferrer"
+              className="flex items-center gap-2 rounded-2xl bg-slate-50 px-4 py-3 hover:bg-slate-100"
+            >
+              <FiGlobe className="h-4 w-4 text-slate-400" />
+              <span>{job.companyWebsite}</span>
+              <FiExternalLink className="ml-auto h-4 w-4 text-slate-400" />
+            </a>
+          )}
+          {job.sourceUrl && (
+            <a
+              href={job.sourceUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="flex items-center gap-2 rounded-2xl bg-slate-50 px-4 py-3 hover:bg-slate-100"
+            >
+              <FiExternalLink className="h-4 w-4 text-slate-400" />
+              <span>Open original job listing</span>
+            </a>
+          )}
+          {(job.hrEmail || job.officialEmail) && (
+            <div className="rounded-2xl bg-slate-50 px-4 py-4">
+              <div className="flex items-center gap-2">
+                <FiMail className="h-4 w-4 text-slate-400" />
+                <span className="font-semibold text-slate-800">Recruiter contacts</span>
+              </div>
+              <div className="mt-3 space-y-1">
+                {job.hrEmail && <p>HR: {job.hrEmail}</p>}
+                {job.officialEmail && <p>Official: {job.officialEmail}</p>}
+              </div>
+            </div>
+          )}
+          {!job.companyWebsite && !job.sourceUrl && !job.hrEmail && !job.officialEmail && (
+            <p className="text-sm text-slate-500">This listing does not expose direct recruiter contacts yet.</p>
+          )}
+        </div>
+      </section>
+    </Card>
   );
 };

@@ -12,12 +12,12 @@ npm run dev
 
 ## Project Structure
 
-- `src/models/` - MongoDB schemas (User, Job, Application)
+- `src/config/` - MySQL connection bootstrap and schema initialization
 - `src/controllers/` - Request handlers
+- `src/repositories/` - MySQL data access helpers
 - `src/routes/` - API route definitions
 - `src/services/` - Business logic (scraping, email, etc.)
 - `src/middleware/` - Custom middlewares (auth, validation, etc.)
-- `src/config/` - Configuration files
 
 ## Key Features
 
@@ -74,7 +74,7 @@ See `.env.example` for required configuration.
 
 ## Database
 
-MongoDB with Mongoose ODM. Update `MONGODB_URI` in `.env` to connect to your database.
+MySQL with `mysql2`. Update the `MYSQL_*` variables in `.env` to connect to your database.
 
 ## Third-party Integrations
 

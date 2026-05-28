@@ -1,7 +1,23 @@
-/**
- * Application Service
- * Handles automatic job applications and application tracking
- */
+import {
+  createApplication,
+  findApplicationByUserAndJob,
+} from '../repositories/applicationRepository.js';
+import { findJobById } from '../repositories/jobRepository.js';
+import { findUserById } from '../repositories/userRepository.js';
+import emailService from './emailService.js';
+
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const hasSmtpConfiguration = () =>
+  Boolean(
+    process.env.SMTP_HOST &&
+      process.env.SMTP_PORT &&
+      process.env.SMTP_USER &&
+      process.env.SMTP_PASSWORD
+  );
+
+const formatUserLocation = (location) =>
+  [location?.city, location?.state, location?.country].filter(Boolean).join(', ');
 
 class ApplicationService {
   /**
@@ -13,16 +29,102 @@ class ApplicationService {
   async autoApplyToJob(userId, jobId) {
     try {
       console.log(`Auto applying job ${jobId} for user ${userId}`);
-      // TODO: Implement auto-apply logic
-      // Steps:
-      // 1. Fetch user profile and job details
-      // 2. Check if already applied
-      // 3. Fill application form
-      // 4. Submit application
-      // 5. Send email to HR
-      // 6. Create application record
-      // 7. Return result
-      return { success: true, message: 'Application submitted' };
+
+      const [user, job, existingApplication] = await Promise.all([
+        findUserById(userId),
+        findJobById(jobId),
+        findApplicationByUserAndJob(userId, jobId),
+      ]);
+
+      if (!user) {
+        throw new Error('User not found');
+      }
+
+      if (!job) {
+        throw new Error('Job not found');
+      }
+
+      if (existingApplication) {
+        return {
+          success: false,
+          jobId,
+          applicationId: existingApplication._id,
+          status: 'skipped',
+          message: 'Already applied for this job',
+        };
+      }
+
+      const recruiterEmail = job.hrEmail || job.officialEmail || null;
+      const latestResume = user.cvs?.[user.cvs.length - 1] || null;
+      const applicantName = [user.firstName, user.lastName].filter(Boolean).join(' ').trim();
+      const coverLetter =
+        user.bio?.trim() ||
+        `I am interested in the ${job.title} role at ${job.company} and would love to be considered.`;
+
+      let emailSent = false;
+      let emailDetails = null;
+      let notes = '';
+
+      if (recruiterEmail && hasSmtpConfiguration()) {
+        try {
+          const result = await emailService.sendApplicationEmail({
+            hrEmail: recruiterEmail,
+            companyName: job.company,
+            jobTitle: job.title,
+            applicantName,
+            applicantEmail: user.email,
+            applicantPhone: user.phone,
+            applicantLocation: formatUserLocation(user.location),
+            coverLetter,
+          });
+
+          emailSent = true;
+          emailDetails = {
+            to: recruiterEmail,
+            messageId: result.messageId || null,
+            sentAt: new Date().toISOString(),
+          };
+          notes = 'Application created and outreach email sent.';
+        } catch (error) {
+          emailDetails = {
+            to: recruiterEmail,
+            attemptedAt: new Date().toISOString(),
+            error: error.message,
+          };
+          notes = `Application created. Email step failed: ${error.message}`;
+        }
+      } else if (recruiterEmail) {
+        emailDetails = {
+          to: recruiterEmail,
+          skippedReason: 'SMTP not configured',
+        };
+        notes = 'Application created. Email skipped because SMTP is not configured.';
+      } else {
+        notes = 'Application created. No recruiter email was available for this listing.';
+      }
+
+      const application = await createApplication({
+        userId,
+        jobId,
+        jobTitle: job.title,
+        company: job.company,
+        coverLetter,
+        applicationMethod: 'Auto',
+        status: 'Applied',
+        emailSent,
+        emailDetails,
+        resumeUsed: latestResume?.fileName || null,
+        notes,
+      });
+
+      return {
+        success: true,
+        jobId,
+        applicationId: application._id,
+        status: application.status,
+        emailSent,
+        message: notes,
+      };
     } catch (error) {
       console.error('Auto apply error:', error);
       throw error;
@@ -40,11 +142,22 @@ class ApplicationService {
       console.log(`Bulk applying ${jobIds.length} jobs for user ${userId}`);
       const results = [];
 
-      // Apply with delay to avoid rate limiting
-      for (const jobId of jobIds) {
-        await new Promise((resolve) => setTimeout(resolve, 2000)); // 2 second delay
-        const result = await this.autoApplyToJob(userId, jobId);
-        results.push(result);
+      for (const [index, jobId] of jobIds.entries()) {
+        try {
+          const result = await this.autoApplyToJob(userId, jobId);
+          results.push(result);
+        } catch (error) {
+          results.push({
+            success: false,
+            jobId,
+            status: 'failed',
+            message: error.message,
+          });
+        }
+
+        if (index < jobIds.length - 1) {
+          await wait(250);
+        }
       }
 
       return results;

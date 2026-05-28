@@ -3,24 +3,31 @@
  * Handles job application operations
  */
 
-import Application from '../models/Application.js';
+import {
+  countApplications,
+  countApplicationsByStatus,
+  createApplication,
+  findApplicationById,
+  findApplicationByUserAndJob,
+  listApplications,
+  toggleApplicationBookmark,
+  updateApplicationStatus as persistApplicationStatus,
+} from '../repositories/applicationRepository.js';
+import { findJobById } from '../repositories/jobRepository.js';
 import applicationService from '../services/applicationService.js';
 
 export const getApplications = async (req, res) => {
   try {
     const { status, page = 1, limit = 10 } = req.query;
 
-    const query = { userId: req.userId };
-    if (status) query.status = status;
+    const applications = await listApplications({
+      userId: req.userId,
+      status,
+      page,
+      limit,
+    });
 
-    const skip = (page - 1) * limit;
-    const applications = await Application.find(query)
-      .populate('jobId')
-      .skip(skip)
-      .limit(Number(limit))
-      .sort({ appliedDate: -1 });
-
-    const total = await Application.countDocuments(query);
+    const total = await countApplications({ userId: req.userId, status });
 
     res.json({
       total,
@@ -36,17 +43,22 @@ export const getApplications = async (req, res) => {
 
 export const getApplicationDetails = async (req, res) => {
   try {
-    const application = await Application.findById(req.params.id).populate('jobId');
+    const application = await findApplicationById(req.params.id);
 
     if (!application) {
       return res.status(404).json({ error: 'Application not found' });
     }
 
-    if (application.userId.toString() !== req.userId) {
+    if (String(application.userId) !== String(req.userId)) {
       return res.status(403).json({ error: 'Unauthorized' });
     }
 
-    res.json(application);
+    const job = await findJobById(application.jobId);
+
+    res.json({
+      ...application,
+      ...(job ? { job } : {}),
+    });
   } catch (error) {
     console.error('Get application error:', error);
     res.status(500).json({ error: 'Failed to fetch application' });
@@ -57,24 +69,25 @@ export const applyForJob = async (req, res) => {
   try {
     const { jobId, coverLetter } = req.body;
 
-    // Check if already applied
-    const existingApplication = await Application.findOne({
-      userId: req.userId,
-      jobId,
-    });
+    const job = await findJobById(jobId);
+    if (!job) {
+      return res.status(404).json({ error: 'Job not found' });
+    }
 
+    const existingApplication = await findApplicationByUserAndJob(req.userId, jobId);
     if (existingApplication) {
       return res.status(409).json({ error: 'Already applied for this job' });
     }
 
-    const application = new Application({
+    const application = await createApplication({
       userId: req.userId,
       jobId,
+      jobTitle: job.title,
+      company: job.company,
       coverLetter,
       applicationMethod: 'Manual',
+      status: 'Applied',
     });
-
-    await application.save();
 
     res.status(201).json({
       message: 'Application submitted successfully',
@@ -110,22 +123,20 @@ export const updateApplicationStatus = async (req, res) => {
   try {
     const { status } = req.body;
 
-    const application = await Application.findById(req.params.id);
+    const application = await findApplicationById(req.params.id);
     if (!application) {
       return res.status(404).json({ error: 'Application not found' });
     }
 
-    if (application.userId.toString() !== req.userId) {
+    if (String(application.userId) !== String(req.userId)) {
       return res.status(403).json({ error: 'Unauthorized' });
     }
 
-    application.status = status;
-    application.lastStatusUpdate = new Date();
-    await application.save();
+    const updatedApplication = await persistApplicationStatus(req.params.id, status);
 
     res.json({
       message: 'Application status updated',
-      application,
+      application: updatedApplication,
     });
   } catch (error) {
     console.error('Update status error:', error);
@@ -137,12 +148,16 @@ export const getApplicationStats = async (req, res) => {
   try {
     const userId = req.userId;
 
-    const total = await Application.countDocuments({ userId });
-    const applied = await Application.countDocuments({ userId, status: 'Applied' });
-    const shortlisted = await Application.countDocuments({ userId, status: 'Shortlisted' });
-    const rejected = await Application.countDocuments({ userId, status: 'Rejected' });
+    const total = await countApplications({ userId });
+    const applied = await countApplicationsByStatus(userId, 'Applied');
+    const viewed = await countApplicationsByStatus(userId, 'Viewed');
+    const shortlisted = await countApplicationsByStatus(userId, 'Shortlisted');
+    const interview = await countApplicationsByStatus(userId, 'Interview');
+    const offer = await countApplicationsByStatus(userId, 'Offer');
+    const rejected = await countApplicationsByStatus(userId, 'Rejected');
 
-    const responseRate = total > 0 ? Math.round(((applied + shortlisted + rejected) / total) * 100) : 0;
+    const responseRate =
+      total > 0 ? Math.round(((viewed + shortlisted + interview + offer + rejected) / total) * 100) : 0;
 
     res.json({
       totalApplications: total,
@@ -159,17 +174,20 @@ export const getApplicationStats = async (req, res) => {
 
 export const bookmarkApplication = async (req, res) => {
   try {
-    const application = await Application.findById(req.params.id);
+    const application = await findApplicationById(req.params.id);
     if (!application) {
       return res.status(404).json({ error: 'Application not found' });
     }
 
-    application.isBookmarked = !application.isBookmarked;
-    await application.save();
+    if (String(application.userId) !== String(req.userId)) {
+      return res.status(403).json({ error: 'Unauthorized' });
+    }
+
+    const updatedApplication = await toggleApplicationBookmark(req.params.id);
 
     res.json({
       message: 'Bookmark updated',
-      isBookmarked: application.isBookmarked,
+      isBookmarked: updatedApplication.isBookmarked,
     });
   } catch (error) {
     res.status(500).json({ error: 'Failed to update bookmark' });

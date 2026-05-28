@@ -98,8 +98,8 @@ This application helps job seekers by:
 ### Backend
 - **Node.js** - Runtime
 - **Express** - Web framework
-- **MongoDB** - NoSQL database
-- **Mongoose** - MongoDB ODM
+- **MySQL** - Relational database
+- **mysql2** - MySQL driver and query layer
 - **Puppeteer** - Browser automation for scraping
 - **Cheerio** - HTML parsing
 - **Nodemailer** - Email sending
@@ -112,7 +112,7 @@ This application helps job seekers by:
 ### Prerequisites
 - Node.js (v16 or higher)
 - npm or yarn
-- MongoDB (local or Atlas)
+- MySQL 8.0 or higher
 
 ### Backend Setup
 
@@ -151,7 +151,11 @@ The backend API will be available at `http://localhost:5000`
 **Backend (.env)**
 ```
 PORT=5000
-MONGODB_URI=mongodb://localhost:27017/job-automation
+MYSQL_HOST=localhost
+MYSQL_PORT=3306
+MYSQL_USER=root
+MYSQL_PASSWORD=password
+MYSQL_DATABASE=job_automation
 JWT_SECRET=your_secret_key
 SMTP_USER=your_email@gmail.com
 SMTP_PASSWORD=your_app_password
@@ -159,7 +163,8 @@ SMTP_PASSWORD=your_app_password
 
 **Frontend (.env)**
 ```
-VITE_API_URL=http://localhost:5000/api
+VITE_API_URL=/api
+VITE_API_PROXY_TARGET=http://localhost:5000
 ```
 
 ## Usage
@@ -254,10 +259,10 @@ npm run preview
 
 ## Troubleshooting
 
-### MongoDB Connection Issues
-- Ensure MongoDB is running: `mongod`
-- Check connection string in .env
-- Verify firewall rules for port 27017
+### MySQL Connection Issues
+- Ensure MySQL is running
+- Check the `MYSQL_*` settings in `.env`
+- Verify firewall rules for port `3306`
 
 ### Email Sending Issues
 - Enable "Less secure app access" for Gmail

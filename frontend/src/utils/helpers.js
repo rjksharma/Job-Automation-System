@@ -7,6 +7,7 @@ export const formatCurrency = (amount, currency = 'INR') => {
   return new Intl.NumberFormat('en-IN', {
     style: 'currency',
     currency: currency === 'INR' ? 'INR' : 'USD',
+    maximumFractionDigits: 0,
   }).format(amount);
 };
 
@@ -26,6 +27,29 @@ export const getDaysAgo = (date) => {
   const diffTime = Math.abs(now - then);
   const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
   return diffDays;
+};
+
+export const formatRelativeDate = (date) => {
+  if (!date) {
+    return 'Recently';
+  }
+
+  const diffDays = getDaysAgo(date);
+
+  if (diffDays === 0) {
+    return 'Today';
+  }
+
+  if (diffDays === 1) {
+    return '1 day ago';
+  }
+
+  if (diffDays < 30) {
+    return `${diffDays} days ago`;
+  }
+
+  const diffMonths = Math.round(diffDays / 30);
+  return `${diffMonths} month${diffMonths > 1 ? 's' : ''} ago`;
 };
 
 // Truncate text
@@ -49,6 +73,40 @@ export const validatePhone = (phone) => {
 export const getInitials = (firstName, lastName) => {
   return `${firstName?.charAt(0) || ''}${lastName?.charAt(0) || ''}`.toUpperCase();
 };
+
+export const formatLocation = (location) => {
+  if (!location) {
+    return 'Location not specified';
+  }
+
+  if (typeof location === 'string') {
+    return location;
+  }
+
+  return [location.city, location.state, location.country].filter(Boolean).join(', ') || 'Location not specified';
+};
+
+export const formatExperienceRange = (experience) => {
+  if (!experience) {
+    return 'Experience not listed';
+  }
+
+  if (experience.min !== undefined && experience.max !== undefined) {
+    return `${experience.min}-${experience.max} years`;
+  }
+
+  if (experience.min !== undefined) {
+    return `${experience.min}+ years`;
+  }
+
+  return 'Experience not listed';
+};
+
+export const splitCommaSeparated = (value) =>
+  value
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter(Boolean);
 
 // Debounce function
 export const debounce = (func, delay) => {

@@ -75,6 +75,32 @@ class UserService {
 
     return true;
   }
+
+  /**
+   * Validate automation settings
+   * @param {Object} settings - Automation settings
+   * @returns {Boolean} Valid or not
+   */
+  validateAutomationSettings(settings) {
+    const { maxApplicationsPerDay, keywordFilters, excludeKeywords } = settings;
+
+    if (
+      maxApplicationsPerDay !== undefined &&
+      (!Number.isFinite(Number(maxApplicationsPerDay)) || Number(maxApplicationsPerDay) < 1)
+    ) {
+      throw new Error('Max applications per day must be at least 1');
+    }
+
+    if (keywordFilters && !Array.isArray(keywordFilters)) {
+      throw new Error('Keyword filters must be an array');
+    }
+
+    if (excludeKeywords && !Array.isArray(excludeKeywords)) {
+      throw new Error('Exclude keywords must be an array');
+    }
+
+    return true;
+  }
 }
 
 export default new UserService();

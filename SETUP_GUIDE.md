@@ -22,8 +22,8 @@ This is a full-stack job application automation system that helps job seekers:
 ### Backend
 - **Node.js** - JavaScript runtime
 - **Express** - Web framework
-- **MongoDB** - NoSQL database
-- **Mongoose** - MongoDB ODM
+- **MySQL** - Relational database
+- **mysql2** - MySQL driver and query layer
 - **Puppeteer** - Browser automation for web scraping
 - **Cheerio** - HTML parsing
 - **Nodemailer** - Email sending
@@ -35,7 +35,7 @@ This is a full-stack job application automation system that helps job seekers:
 
 - Node.js v16 or higher
 - npm or yarn
-- MongoDB (local installation or MongoDB Atlas)
+- MySQL 8.0 or higher
 - Git (for version control)
 
 ## Project Structure
@@ -103,8 +103,12 @@ npm install
 cp .env.example .env
 
 # Edit .env with your configuration
-# MongoDB Connection
-# MONGODB_URI=mongodb://localhost:27017/job-automation
+# MySQL Connection
+# MYSQL_HOST=localhost
+# MYSQL_PORT=3306
+# MYSQL_USER=root
+# MYSQL_PASSWORD=password
+# MYSQL_DATABASE=job_automation
 # JWT Secret key
 # JWT_SECRET=your_secret_key_here
 # Email configuration (Gmail)
@@ -134,27 +138,27 @@ npm run dev
 
 Frontend will run on `http://localhost:5173`
 
-### 4. MongoDB Setup
+### 4. MySQL Setup
 
-#### Option A: Local MongoDB
+#### Option A: Local MySQL
 
 ```bash
 # Windows
-mongod
+net start MySQL80
 
 # Mac
-brew services start mongodb-community
+brew services start mysql
 
 # Linux
-sudo systemctl start mongod
+sudo systemctl start mysql
 ```
 
-#### Option B: MongoDB Atlas (Cloud)
+#### Option B: Remote MySQL Server
 
-1. Create account at [mongodb.com/cloud](https://mongodb.com/cloud)
-2. Create a free cluster
-3. Get connection string
-4. Update `MONGODB_URI` in backend `.env`
+1. Provision a MySQL database
+2. Create an application user with database permissions
+3. Collect the host, port, username, password, and database name
+4. Update the `MYSQL_*` values in backend `.env`
 
 ### 5. Email Configuration (Gmail)
 
@@ -263,7 +267,7 @@ docker-compose logs -f
 Services will be available at:
 - Frontend: http://localhost:5173
 - Backend API: http://localhost:5000
-- MongoDB: mongodb://root:password@localhost:27017
+- MySQL: mysql://root:password@localhost:3306/job_automation
 
 ## Development
 
@@ -274,7 +278,7 @@ Frontend auto-reloads with Vite hot module replacement. Backend requires restart
 ### Adding New Features
 
 1. **Backend**:
-   - Create model in `src/models/`
+   - Create repository logic in `src/repositories/`
    - Create controller in `src/controllers/`
    - Create service in `src/services/` (for business logic)
    - Create routes in `src/routes/`
@@ -304,16 +308,16 @@ Frontend auto-reloads with Vite hot module replacement. Backend requires restart
 
 ## Troubleshooting
 
-### MongoDB Connection Error
+### MySQL Connection Error
 
 ```
 Error: connect ECONNREFUSED
 ```
 
 Solution:
-- Ensure MongoDB is running
-- Check `MONGODB_URI` in `.env`
-- Verify MongoDB port 27017 is accessible
+- Ensure MySQL is running
+- Check the `MYSQL_*` settings in `.env`
+- Verify MySQL port `3306` is accessible
 
 ### Email Sending Issues
 

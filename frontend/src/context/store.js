@@ -1,9 +1,11 @@
 import { create } from 'zustand';
 import apiService from '../services/apiService.js';
 
-/**
- * Auth Store
- */
+const mergeProfile = (currentProfile, updates) => ({
+  ...(currentProfile || {}),
+  ...(updates || {}),
+});
+
 export const useAuthStore = create((set) => ({
   user: null,
   token: localStorage.getItem('token'),
@@ -38,7 +40,7 @@ export const useAuthStore = create((set) => ({
 
   logout: () => {
     localStorage.removeItem('token');
-    set({ user: null, token: null });
+    set({ user: null, token: null, loading: false, error: null });
   },
 
   verifyToken: async () => {
@@ -48,17 +50,13 @@ export const useAuthStore = create((set) => ({
       set({ user: response.user, loading: false });
       return response;
     } catch (error) {
-      set({ loading: false });
       localStorage.removeItem('token');
-      set({ user: null, token: null });
+      set({ loading: false, user: null, token: null });
       throw error;
     }
   },
 }));
 
-/**
- * User Store
- */
 export const useUserStore = create((set, get) => ({
   profile: null,
   loading: false,
@@ -80,7 +78,10 @@ export const useUserStore = create((set, get) => ({
     set({ loading: true, error: null });
     try {
       const response = await apiService.updateUserProfile(data);
-      set({ profile: response.user, loading: false });
+      set({
+        profile: mergeProfile(get().profile, response.user),
+        loading: false,
+      });
       return response;
     } catch (error) {
       set({ error: error.message, loading: false });
@@ -92,7 +93,31 @@ export const useUserStore = create((set, get) => ({
     set({ loading: true, error: null });
     try {
       const response = await apiService.updateJobPreferences(preferences);
-      set({ loading: false });
+      set({
+        profile: {
+          ...mergeProfile(get().profile),
+          jobPreferences: response.preferences,
+        },
+        loading: false,
+      });
+      return response;
+    } catch (error) {
+      set({ error: error.message, loading: false });
+      throw error;
+    }
+  },
+
+  updateAutomationSettings: async (settings) => {
+    set({ loading: true, error: null });
+    try {
+      const response = await apiService.updateAutomationSettings(settings);
+      set({
+        profile: {
+          ...mergeProfile(get().profile),
+          automationSettings: response.automationSettings,
+        },
+        loading: false,
+      });
       return response;
     } catch (error) {
       set({ error: error.message, loading: false });
@@ -104,11 +129,9 @@ export const useUserStore = create((set, get) => ({
     set({ loading: true, error: null });
     try {
       const response = await apiService.uploadPhoto(file);
-      const currentProfile = get().profile || {};
       set({
         profile: {
-          ...currentProfile,
-          ...(response.user || {}),
+          ...mergeProfile(get().profile, response.user),
           photoUrl: response.photoUrl,
         },
         loading: false,
@@ -126,11 +149,65 @@ export const useUserStore = create((set, get) => ({
       const response = await apiService.uploadCV(file);
       const currentProfile = get().profile || {};
       const currentCvs = currentProfile.cvs || [];
+
       set({
         profile: {
-          ...currentProfile,
-          ...(response.user || {}),
+          ...mergeProfile(currentProfile, response.user),
           cvs: response.cvs || [...currentCvs, response.cv],
+        },
+        loading: false,
+      });
+      return response;
+    } catch (error) {
+      set({ error: error.message, loading: false });
+      throw error;
+    }
+  },
+
+  addExperience: async (experienceData) => {
+    set({ loading: true, error: null });
+    try {
+      const response = await apiService.addExperience(experienceData);
+      set({
+        profile: {
+          ...mergeProfile(get().profile),
+          experiences: response.experiences,
+        },
+        loading: false,
+      });
+      return response;
+    } catch (error) {
+      set({ error: error.message, loading: false });
+      throw error;
+    }
+  },
+
+  updateExperience: async (experienceIndex, experienceData) => {
+    set({ loading: true, error: null });
+    try {
+      const response = await apiService.updateExperience(experienceIndex, experienceData);
+      set({
+        profile: {
+          ...mergeProfile(get().profile),
+          experiences: response.experiences,
+        },
+        loading: false,
+      });
+      return response;
+    } catch (error) {
+      set({ error: error.message, loading: false });
+      throw error;
+    }
+  },
+
+  deleteExperience: async (experienceIndex) => {
+    set({ loading: true, error: null });
+    try {
+      const response = await apiService.deleteExperience(experienceIndex);
+      set({
+        profile: {
+          ...mergeProfile(get().profile),
+          experiences: response.experiences,
         },
         loading: false,
       });
@@ -145,8 +222,49 @@ export const useUserStore = create((set, get) => ({
     set({ loading: true, error: null });
     try {
       const response = await apiService.addSkill(skillData);
-      const currentProfile = get().profile || {};
-      set({ profile: { ...currentProfile, skills: response.skills }, loading: false });
+      set({
+        profile: {
+          ...mergeProfile(get().profile),
+          skills: response.skills,
+        },
+        loading: false,
+      });
+      return response;
+    } catch (error) {
+      set({ error: error.message, loading: false });
+      throw error;
+    }
+  },
+
+  updateSkill: async (skillIndex, skillData) => {
+    set({ loading: true, error: null });
+    try {
+      const response = await apiService.updateSkill(skillIndex, skillData);
+      set({
+        profile: {
+          ...mergeProfile(get().profile),
+          skills: response.skills,
+        },
+        loading: false,
+      });
+      return response;
+    } catch (error) {
+      set({ error: error.message, loading: false });
+      throw error;
+    }
+  },
+
+  deleteSkill: async (skillIndex) => {
+    set({ loading: true, error: null });
+    try {
+      const response = await apiService.deleteSkill(skillIndex);
+      set({
+        profile: {
+          ...mergeProfile(get().profile),
+          skills: response.skills,
+        },
+        loading: false,
+      });
       return response;
     } catch (error) {
       set({ error: error.message, loading: false });
@@ -155,11 +273,11 @@ export const useUserStore = create((set, get) => ({
   },
 }));
 
-/**
- * Jobs Store
- */
-export const useJobsStore = create((set) => ({
+export const useJobsStore = create((set, get) => ({
   jobs: [],
+  savedJobs: [],
+  savedJobIds: [],
+  selectedJob: null,
   loading: false,
   error: null,
   filters: {},
@@ -168,8 +286,24 @@ export const useJobsStore = create((set) => ({
     set({ loading: true, error: null, filters });
     try {
       const response = await apiService.searchJobs(filters);
-      set({ jobs: response.jobs, loading: false });
+      set({
+        jobs: response.jobs || [],
+        selectedJob: response.jobs?.[0] || null,
+        loading: false,
+      });
       return response;
+    } catch (error) {
+      set({ error: error.message, loading: false });
+      throw error;
+    }
+  },
+
+  getJobDetails: async (jobId) => {
+    set({ loading: true, error: null });
+    try {
+      const job = await apiService.getJobDetails(jobId);
+      set({ selectedJob: job, loading: false });
+      return job;
     } catch (error) {
       set({ error: error.message, loading: false });
       throw error;
@@ -180,7 +314,11 @@ export const useJobsStore = create((set) => ({
     set({ loading: true, error: null });
     try {
       const response = await apiService.startJobScraping(sources, criteria);
-      set({ jobs: response.jobs, loading: false });
+      set({
+        jobs: response.jobs || [],
+        selectedJob: response.jobs?.[0] || null,
+        loading: false,
+      });
       return response;
     } catch (error) {
       set({ error: error.message, loading: false });
@@ -188,9 +326,48 @@ export const useJobsStore = create((set) => ({
     }
   },
 
+  getSavedJobs: async () => {
+    set({ error: null });
+    try {
+      const response = await apiService.getSavedJobs();
+      set({
+        savedJobs: response.savedJobs || [],
+        savedJobIds: response.savedJobIds || [],
+      });
+      return response;
+    } catch (error) {
+      set({ error: error.message });
+      throw error;
+    }
+  },
+
   saveJob: async (jobId) => {
     try {
-      return await apiService.saveJob(jobId);
+      const response = await apiService.saveJob(jobId);
+      const normalizedJobId =
+        Number.isNaN(Number(response.jobId)) ? response.jobId : Number(response.jobId);
+      const currentSavedJobIds = get().savedJobIds;
+      const currentSavedJobs = get().savedJobs;
+      const activeJobs = get().jobs;
+
+      const nextSavedJobIds = response.saved
+        ? [...new Set([...currentSavedJobIds, normalizedJobId])]
+        : currentSavedJobIds.filter((savedJobId) => String(savedJobId) !== String(normalizedJobId));
+
+      const nextSavedJobs = response.saved
+        ? [
+            ...currentSavedJobs.filter((job) => String(job._id) !== String(normalizedJobId)),
+            ...activeJobs.filter((job) => String(job._id) === String(normalizedJobId)),
+          ]
+        : currentSavedJobs.filter((job) => String(job._id) !== String(normalizedJobId));
+
+      set({
+        savedJobIds: nextSavedJobIds,
+        savedJobs: nextSavedJobs,
+        error: null,
+      });
+
+      return response;
     } catch (error) {
       set({ error: error.message });
       throw error;
@@ -198,9 +375,6 @@ export const useJobsStore = create((set) => ({
   },
 }));
 
-/**
- * Applications Store
- */
 export const useApplicationsStore = create((set, get) => ({
   applications: [],
   stats: {},
@@ -211,7 +385,7 @@ export const useApplicationsStore = create((set, get) => ({
     set({ loading: true, error: null });
     try {
       const response = await apiService.getApplications(filters);
-      set({ applications: response.applications, loading: false });
+      set({ applications: response.applications || [], loading: false });
       return response;
     } catch (error) {
       set({ error: error.message, loading: false });
@@ -235,8 +409,10 @@ export const useApplicationsStore = create((set, get) => ({
     set({ loading: true, error: null });
     try {
       const response = await apiService.applyForJob(jobId, coverLetter);
-      const current = get().applications;
-      set({ applications: [...current, response.application], loading: false });
+      set({
+        applications: [response.application, ...get().applications],
+        loading: false,
+      });
       return response;
     } catch (error) {
       set({ error: error.message, loading: false });
@@ -259,10 +435,12 @@ export const useApplicationsStore = create((set, get) => ({
   updateStatus: async (applicationId, status) => {
     try {
       const response = await apiService.updateApplicationStatus(applicationId, status);
-      const apps = get().applications.map((app) =>
-        app._id === applicationId ? { ...app, status } : app
+      const applications = get().applications.map((app) =>
+        String(app._id) === String(applicationId)
+          ? response.application || { ...app, status }
+          : app
       );
-      set({ applications: apps });
+      set({ applications, error: null });
       return response;
     } catch (error) {
       set({ error: error.message });
@@ -273,10 +451,12 @@ export const useApplicationsStore = create((set, get) => ({
   bookmarkApplication: async (applicationId) => {
     try {
       const response = await apiService.bookmarkApplication(applicationId);
-      const apps = get().applications.map((app) =>
-        app._id === applicationId ? { ...app, isBookmarked: response.isBookmarked } : app
+      const applications = get().applications.map((app) =>
+        String(app._id) === String(applicationId)
+          ? { ...app, isBookmarked: response.isBookmarked }
+          : app
       );
-      set({ applications: apps });
+      set({ applications, error: null });
       return response;
     } catch (error) {
       set({ error: error.message });

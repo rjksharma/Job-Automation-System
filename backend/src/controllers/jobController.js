@@ -3,26 +3,18 @@
  * Handles job search and listing operations
  */
 
-import Job from '../models/Job.js';
-import jobScrapingService from '../services/jobScrapingService.js';
+import { findJobById, searchJobs as findJobs } from '../repositories/jobRepository.js';
+import {
+  createSavedJob,
+  deleteSavedJob,
+  findSavedJobByUserAndJob,
+  listSavedJobIdsByUser,
+  listSavedJobsByUser,
+} from '../repositories/savedJobRepository.js';
 
 export const searchJobs = async (req, res) => {
   try {
-    const { title, company, location, jobType, minSalary, maxSalary, keywords } = req.query;
-
-    const query = {};
-
-    if (title) query.title = { $regex: title, $options: 'i' };
-    if (company) query.company = { $regex: company, $options: 'i' };
-    if (location) query['location.city'] = { $regex: location, $options: 'i' };
-    if (jobType) query.jobType = jobType;
-    if (minSalary || maxSalary) {
-      query['salary.min'] = {};
-      if (minSalary) query['salary.min'].$gte = minSalary;
-      if (maxSalary) query['salary.max'] = { $lte: maxSalary };
-    }
-
-    const jobs = await Job.find(query).limit(50);
+    const jobs = await findJobs(req.query);
 
     res.json({
       count: jobs.length,
@@ -36,7 +28,7 @@ export const searchJobs = async (req, res) => {
 
 export const getJobDetails = async (req, res) => {
   try {
-    const job = await Job.findById(req.params.id);
+    const job = await findJobById(req.params.id);
     if (!job) {
       return res.status(404).json({ error: 'Job not found' });
     }
@@ -50,14 +42,12 @@ export const getJobDetails = async (req, res) => {
 
 export const startJobScraping = async (req, res) => {
   try {
-    const { sources, criteria } = req.body;
+    const { sources } = req.body;
 
-    // Validate input
     if (!sources || !Array.isArray(sources) || sources.length === 0) {
       return res.status(400).json({ error: 'At least one source is required' });
     }
 
-    // TODO: Implement scraping and return job count
     const jobs = [];
 
     res.json({
@@ -73,9 +63,18 @@ export const startJobScraping = async (req, res) => {
 
 export const getSavedJobs = async (req, res) => {
   try {
-    // TODO: Get saved jobs for user
-    res.json({ savedJobs: [] });
+    const [savedJobs, savedJobIds] = await Promise.all([
+      listSavedJobsByUser(req.userId),
+      listSavedJobIdsByUser(req.userId),
+    ]);
+
+    res.json({
+      count: savedJobs.length,
+      savedJobs,
+      savedJobIds,
+    });
   } catch (error) {
+    console.error('Get saved jobs error:', error);
     res.status(500).json({ error: 'Failed to fetch saved jobs' });
   }
 };
@@ -83,9 +82,37 @@ export const getSavedJobs = async (req, res) => {
 export const saveJob = async (req, res) => {
   try {
     const { jobId } = req.body;
-    // TODO: Implement job saving for user
-    res.json({ message: 'Job saved successfully' });
+
+    if (!jobId) {
+      return res.status(400).json({ error: 'Job ID is required' });
+    }
+
+    const job = await findJobById(jobId);
+    if (!job) {
+      return res.status(404).json({ error: 'Job not found' });
+    }
+
+    const existingSavedJob = await findSavedJobByUserAndJob(req.userId, jobId);
+
+    if (existingSavedJob) {
+      await deleteSavedJob(req.userId, jobId);
+
+      return res.json({
+        message: 'Job removed from saved jobs',
+        saved: false,
+        jobId: Number(jobId),
+      });
+    }
+
+    await createSavedJob(req.userId, jobId);
+
+    res.status(201).json({
+      message: 'Job saved successfully',
+      saved: true,
+      jobId: Number(jobId),
+    });
   } catch (error) {
+    console.error('Save job error:', error);
     res.status(500).json({ error: 'Failed to save job' });
   }
 };

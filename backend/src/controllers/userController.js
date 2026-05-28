@@ -3,20 +3,34 @@
  * Handles user profile operations
  */
 
-import User from '../models/User.js';
+import {
+  appendUserCv,
+  appendUserExperience,
+  appendUserSkill,
+  deleteUserExperienceAtIndex,
+  deleteUserSkillAtIndex,
+  findUserById,
+  setUserAutomationSettings,
+  setUserJobPreferences,
+  updateUserExperienceAtIndex,
+  updateUserPhoto,
+  updateUserSkillAtIndex,
+  updateUserProfile as persistUserProfile,
+} from '../repositories/userRepository.js';
 import userService from '../services/userService.js';
 
 export const getUserProfile = async (req, res) => {
   try {
-    const user = await User.findById(req.userId).select('-password').populate('experiences');
+    const user = await findUserById(req.userId);
     if (!user) {
       return res.status(404).json({ error: 'User not found' });
     }
 
     const profileCompletion = userService.validateProfileCompletion(user);
+    const userWithProfileCompletion = { ...user, profileCompletion };
 
     res.json({
-      user,
+      user: userWithProfileCompletion,
       profileCompletion,
     });
   } catch (error) {
@@ -29,21 +43,19 @@ export const updateUserProfile = async (req, res) => {
   try {
     const { firstName, lastName, phone, location, bio, website, linkedInProfile } = req.body;
 
-    const user = await User.findById(req.userId);
+    const user = await persistUserProfile(req.userId, {
+      firstName,
+      lastName,
+      phone,
+      location,
+      bio,
+      website,
+      linkedInProfile,
+    });
+
     if (!user) {
       return res.status(404).json({ error: 'User not found' });
     }
-
-    // Update fields
-    if (firstName) user.firstName = firstName;
-    if (lastName) user.lastName = lastName;
-    if (phone) user.phone = phone;
-    if (location) user.location = location;
-    if (bio) user.bio = bio;
-    if (website) user.website = website;
-    if (linkedInProfile) user.linkedInProfile = linkedInProfile;
-
-    await user.save();
 
     res.json({
       message: 'Profile updated successfully',
@@ -61,18 +73,15 @@ export const uploadProfilePhoto = async (req, res) => {
       return res.status(400).json({ error: 'No file provided' });
     }
 
-    const user = await User.findById(req.userId);
+    const user = await updateUserPhoto(req.userId, `/api/uploads/${req.file.filename}`);
     if (!user) {
       return res.status(404).json({ error: 'User not found' });
     }
 
-    // TODO: Save file to storage and get URL
-    user.photoUrl = `/uploads/${req.file.filename}`;
-    await user.save();
-
     res.json({
       message: 'Photo uploaded successfully',
       photoUrl: user.photoUrl,
+      user,
     });
   } catch (error) {
     console.error('Upload photo error:', error);
@@ -86,24 +95,24 @@ export const uploadCV = async (req, res) => {
       return res.status(400).json({ error: 'No file provided' });
     }
 
-    const user = await User.findById(req.userId);
-    if (!user) {
+    const existingUser = await findUserById(req.userId);
+    if (!existingUser) {
       return res.status(404).json({ error: 'User not found' });
     }
 
-    // TODO: Save file to storage
     const cv = {
       fileName: req.file.originalname,
-      url: `/uploads/${req.file.filename}`,
+      url: `/api/uploads/${req.file.filename}`,
       uploadedAt: new Date(),
     };
 
-    user.cvs.push(cv);
-    await user.save();
+    const user = await appendUserCv(req.userId, cv);
 
     res.json({
       message: 'CV uploaded successfully',
       cv,
+      cvs: user?.cvs || [cv],
+      user,
     });
   } catch (error) {
     console.error('Upload CV error:', error);
@@ -113,20 +122,18 @@ export const uploadCV = async (req, res) => {
 
 export const updateJobPreferences = async (req, res) => {
   try {
-    const user = await User.findById(req.userId);
+    const user = await findUserById(req.userId);
     if (!user) {
       return res.status(404).json({ error: 'User not found' });
     }
 
-    // Validate preferences
     userService.validateJobPreferences(req.body);
 
-    user.jobPreferences = req.body;
-    await user.save();
+    const updatedUser = await setUserJobPreferences(req.userId, req.body);
 
     res.json({
       message: 'Job preferences updated successfully',
-      preferences: user.jobPreferences,
+      preferences: updatedUser.jobPreferences,
     });
   } catch (error) {
     console.error('Update preferences error:', error);
@@ -134,12 +141,119 @@ export const updateJobPreferences = async (req, res) => {
   }
 };
 
+export const updateAutomationSettings = async (req, res) => {
+  try {
+    const user = await findUserById(req.userId);
+    if (!user) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    userService.validateAutomationSettings(req.body);
+
+    const nextAutomationSettings = {
+      autoApply: Boolean(req.body.autoApply),
+      maxApplicationsPerDay: Number(req.body.maxApplicationsPerDay || 10),
+      keywordFilters: Array.isArray(req.body.keywordFilters) ? req.body.keywordFilters : [],
+      excludeKeywords: Array.isArray(req.body.excludeKeywords) ? req.body.excludeKeywords : [],
+    };
+
+    const updatedUser = await setUserAutomationSettings(req.userId, nextAutomationSettings);
+
+    res.json({
+      message: 'Automation settings updated successfully',
+      automationSettings: updatedUser.automationSettings,
+    });
+  } catch (error) {
+    console.error('Update automation settings error:', error);
+    res.status(500).json({ error: error.message || 'Failed to update automation settings' });
+  }
+};
+
 export const addExperience = async (req, res) => {
   try {
-    // TODO: Implement experience creation
-    res.json({ message: 'Experience added' });
+    const experience = {
+      company: req.body.company || '',
+      role: req.body.role || '',
+      startDate: req.body.startDate || null,
+      endDate: req.body.endDate || null,
+      currentlyWorking: Boolean(req.body.currentlyWorking),
+      description: req.body.description || '',
+    };
+
+    const user = await appendUserExperience(req.userId, experience);
+    if (!user) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    res.json({
+      message: 'Experience added successfully',
+      experiences: user.experiences,
+    });
   } catch (error) {
     res.status(500).json({ error: 'Failed to add experience' });
+  }
+};
+
+export const updateExperience = async (req, res) => {
+  try {
+    const experienceIndex = Number(req.params.index);
+
+    if (!Number.isInteger(experienceIndex) || experienceIndex < 0) {
+      return res.status(400).json({ error: 'Invalid experience index' });
+    }
+
+    const experience = {
+      company: req.body.company || '',
+      role: req.body.role || '',
+      startDate: req.body.startDate || null,
+      endDate: req.body.endDate || null,
+      currentlyWorking: Boolean(req.body.currentlyWorking),
+      description: req.body.description || '',
+    };
+
+    const user = await updateUserExperienceAtIndex(req.userId, experienceIndex, experience);
+    if (user === null) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    if (user === false) {
+      return res.status(404).json({ error: 'Experience not found' });
+    }
+
+    res.json({
+      message: 'Experience updated successfully',
+      experiences: user.experiences,
+    });
+  } catch (error) {
+    console.error('Update experience error:', error);
+    res.status(500).json({ error: 'Failed to update experience' });
+  }
+};
+
+export const deleteExperience = async (req, res) => {
+  try {
+    const experienceIndex = Number(req.params.index);
+
+    if (!Number.isInteger(experienceIndex) || experienceIndex < 0) {
+      return res.status(400).json({ error: 'Invalid experience index' });
+    }
+
+    const user = await deleteUserExperienceAtIndex(req.userId, experienceIndex);
+    if (user === null) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    if (user === false) {
+      return res.status(404).json({ error: 'Experience not found' });
+    }
+
+    res.json({
+      message: 'Experience deleted successfully',
+      experiences: user.experiences,
+    });
+  } catch (error) {
+    console.error('Delete experience error:', error);
+    res.status(500).json({ error: 'Failed to delete experience' });
   }
 };
 
@@ -147,18 +261,15 @@ export const addSkill = async (req, res) => {
   try {
     const { skillName, proficiency, yearsOfExperience } = req.body;
 
-    const user = await User.findById(req.userId);
-    if (!user) {
-      return res.status(404).json({ error: 'User not found' });
-    }
-
-    user.skills.push({
+    const user = await appendUserSkill(req.userId, {
       skillName,
       proficiency,
       yearsOfExperience,
     });
 
-    await user.save();
+    if (!user) {
+      return res.status(404).json({ error: 'User not found' });
+    }
 
     res.json({
       message: 'Skill added successfully',
@@ -167,5 +278,66 @@ export const addSkill = async (req, res) => {
   } catch (error) {
     console.error('Add skill error:', error);
     res.status(500).json({ error: 'Failed to add skill' });
+  }
+};
+
+export const updateSkill = async (req, res) => {
+  try {
+    const skillIndex = Number(req.params.index);
+
+    if (!Number.isInteger(skillIndex) || skillIndex < 0) {
+      return res.status(400).json({ error: 'Invalid skill index' });
+    }
+
+    const { skillName, proficiency, yearsOfExperience } = req.body;
+
+    const user = await updateUserSkillAtIndex(req.userId, skillIndex, {
+      skillName,
+      proficiency,
+      yearsOfExperience,
+    });
+
+    if (user === null) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    if (user === false) {
+      return res.status(404).json({ error: 'Skill not found' });
+    }
+
+    res.json({
+      message: 'Skill updated successfully',
+      skills: user.skills,
+    });
+  } catch (error) {
+    console.error('Update skill error:', error);
+    res.status(500).json({ error: 'Failed to update skill' });
+  }
+};
+
+export const deleteSkill = async (req, res) => {
+  try {
+    const skillIndex = Number(req.params.index);
+
+    if (!Number.isInteger(skillIndex) || skillIndex < 0) {
+      return res.status(400).json({ error: 'Invalid skill index' });
+    }
+
+    const user = await deleteUserSkillAtIndex(req.userId, skillIndex);
+    if (user === null) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    if (user === false) {
+      return res.status(404).json({ error: 'Skill not found' });
+    }
+
+    res.json({
+      message: 'Skill deleted successfully',
+      skills: user.skills,
+    });
+  } catch (error) {
+    console.error('Delete skill error:', error);
+    res.status(500).json({ error: 'Failed to delete skill' });
   }
 };

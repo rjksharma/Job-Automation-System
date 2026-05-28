@@ -3,30 +3,29 @@
  * Handles authentication operations
  */
 
-import User from '../models/User.js';
-import userService from '../services/userService.js';
 import jwt from 'jsonwebtoken';
+import {
+  createUser,
+  findUserByEmail,
+  findUserById,
+} from '../repositories/userRepository.js';
+import userService from '../services/userService.js';
 
 export const register = async (req, res) => {
   try {
     const { firstName, lastName, email, password, phone } = req.body;
 
-    // Validate input
     if (!firstName || !lastName || !email || !password) {
       return res.status(400).json({ error: 'Missing required fields' });
     }
 
-    // Check if user exists
-    const existingUser = await User.findOne({ email });
+    const existingUser = await findUserByEmail(email);
     if (existingUser) {
       return res.status(409).json({ error: 'User already exists' });
     }
 
-    // Hash password
     const hashedPassword = await userService.hashPassword(password);
-
-    // Create new user
-    const newUser = new User({
+    const newUser = await createUser({
       firstName,
       lastName,
       email,
@@ -34,10 +33,7 @@ export const register = async (req, res) => {
       phone,
     });
 
-    await newUser.save();
-
-    // Generate token
-    const token = jwt.sign({ userId: newUser._id }, process.env.JWT_SECRET || 'secret_key', {
+    const token = jwt.sign({ userId: newUser.id }, process.env.JWT_SECRET || 'secret_key', {
       expiresIn: process.env.JWT_EXPIRE || '7d',
     });
 
@@ -45,7 +41,8 @@ export const register = async (req, res) => {
       message: 'User registered successfully',
       token,
       user: {
-        id: newUser._id,
+        _id: newUser.id,
+        id: newUser.id,
         firstName: newUser.firstName,
         email: newUser.email,
       },
@@ -64,7 +61,7 @@ export const login = async (req, res) => {
       return res.status(400).json({ error: 'Email and password required' });
     }
 
-    const user = await User.findOne({ email });
+    const user = await findUserByEmail(email, { includePassword: true });
     if (!user) {
       return res.status(401).json({ error: 'Invalid credentials' });
     }
@@ -74,7 +71,7 @@ export const login = async (req, res) => {
       return res.status(401).json({ error: 'Invalid credentials' });
     }
 
-    const token = jwt.sign({ userId: user._id }, process.env.JWT_SECRET || 'secret_key', {
+    const token = jwt.sign({ userId: user.id }, process.env.JWT_SECRET || 'secret_key', {
       expiresIn: process.env.JWT_EXPIRE || '7d',
     });
 
@@ -82,7 +79,8 @@ export const login = async (req, res) => {
       message: 'Login successful',
       token,
       user: {
-        id: user._id,
+        _id: user.id,
+        id: user.id,
         firstName: user.firstName,
         email: user.email,
       },
@@ -94,13 +92,17 @@ export const login = async (req, res) => {
 };
 
 export const logout = async (req, res) => {
-  // Token invalidation can be done with blacklist implementation
   res.json({ message: 'Logout successful' });
 };
 
 export const verifyToken = async (req, res) => {
   try {
-    const user = await User.findById(req.userId).select('-password');
+    const user = await findUserById(req.userId);
+
+    if (!user) {
+      return res.status(401).json({ valid: false, error: 'Invalid token' });
+    }
+
     res.json({
       valid: true,
       user,
