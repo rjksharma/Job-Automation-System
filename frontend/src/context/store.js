@@ -59,7 +59,7 @@ export const useAuthStore = create((set) => ({
 /**
  * User Store
  */
-export const useUserStore = create((set) => ({
+export const useUserStore = create((set, get) => ({
   profile: null,
   loading: false,
   error: null,
@@ -100,11 +100,53 @@ export const useUserStore = create((set) => ({
     }
   },
 
+  uploadPhoto: async (file) => {
+    set({ loading: true, error: null });
+    try {
+      const response = await apiService.uploadPhoto(file);
+      const currentProfile = get().profile || {};
+      set({
+        profile: {
+          ...currentProfile,
+          ...(response.user || {}),
+          photoUrl: response.photoUrl,
+        },
+        loading: false,
+      });
+      return response;
+    } catch (error) {
+      set({ error: error.message, loading: false });
+      throw error;
+    }
+  },
+
+  uploadCV: async (file) => {
+    set({ loading: true, error: null });
+    try {
+      const response = await apiService.uploadCV(file);
+      const currentProfile = get().profile || {};
+      const currentCvs = currentProfile.cvs || [];
+      set({
+        profile: {
+          ...currentProfile,
+          ...(response.user || {}),
+          cvs: response.cvs || [...currentCvs, response.cv],
+        },
+        loading: false,
+      });
+      return response;
+    } catch (error) {
+      set({ error: error.message, loading: false });
+      throw error;
+    }
+  },
+
   addSkill: async (skillData) => {
     set({ loading: true, error: null });
     try {
       const response = await apiService.addSkill(skillData);
-      set({ profile: { ...get().profile, skills: response.skills }, loading: false });
+      const currentProfile = get().profile || {};
+      set({ profile: { ...currentProfile, skills: response.skills }, loading: false });
       return response;
     } catch (error) {
       set({ error: error.message, loading: false });

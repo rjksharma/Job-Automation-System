@@ -3,7 +3,8 @@
  * Centralized API communication with the backend
  */
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+const DEFAULT_API_URL = '/api';
+const API_URL = (import.meta.env.VITE_API_URL || DEFAULT_API_URL).replace(/\/$/, '');
 
 class ApiService {
   constructor() {
@@ -15,11 +16,22 @@ class ApiService {
     localStorage.setItem('token', token);
   }
 
-  getAuthHeader() {
-    return {
-      Authorization: `Bearer ${this.token}`,
-      'Content-Type': 'application/json',
-    };
+  async parseResponse(response) {
+    const rawBody = await response.text();
+    const contentType = response.headers.get('content-type') || '';
+    const isJson = contentType.includes('application/json');
+    const data = rawBody ? (isJson ? JSON.parse(rawBody) : rawBody) : null;
+
+    if (!response.ok) {
+      const message =
+        (typeof data === 'object' && data?.error) ||
+        (typeof data === 'string' && data.trim()) ||
+        `Request failed with status ${response.status}`;
+
+      throw new Error(message);
+    }
+
+    return data;
   }
 
   async request(endpoint, options = {}) {
@@ -35,17 +47,69 @@ class ApiService {
 
     try {
       const response = await fetch(url, config);
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || 'API request failed');
-      }
-
-      return data;
+      return await this.parseResponse(response);
     } catch (error) {
       console.error('API Error:', error);
+
+      if (error instanceof SyntaxError) {
+        throw new Error('The API returned an invalid response.');
+      }
+
+      if (error instanceof TypeError) {
+        throw new Error(
+          'Unable to reach the API. Make sure the backend is running and the API proxy is configured correctly.'
+        );
+      }
+
       throw error;
     }
+  }
+
+  async upload(endpoint, fieldName, file) {
+    const formData = new FormData();
+    formData.append(fieldName, file);
+
+    try {
+      const response = await fetch(`${API_URL}${endpoint}`, {
+        method: 'POST',
+        headers: {
+          ...(this.token && { Authorization: `Bearer ${this.token}` }),
+        },
+        body: formData,
+      });
+
+      return await this.parseResponse(response);
+    } catch (error) {
+      console.error('Upload Error:', error);
+
+      if (error instanceof SyntaxError) {
+        throw new Error('The API returned an invalid upload response.');
+      }
+
+      if (error instanceof TypeError) {
+        throw new Error(
+          'Unable to reach the API. Make sure the backend is running and the API proxy is configured correctly.'
+        );
+      }
+
+      throw error;
+    }
+  }
+
+  getAssetUrl(path) {
+    if (!path) {
+      return '';
+    }
+
+    if (/^https?:\/\//i.test(path)) {
+      return path;
+    }
+
+    if (path.startsWith('/uploads/')) {
+      return `/api${path}`;
+    }
+
+    return path;
   }
 
   // Authentication
@@ -90,23 +154,11 @@ class ApiService {
   }
 
   uploadPhoto(file) {
-    const formData = new FormData();
-    formData.append('photo', file);
-    return fetch(`${API_URL}/users/upload-photo`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${this.token}` },
-      body: formData,
-    }).then((res) => res.json());
+    return this.upload('/users/upload-photo', 'photo', file);
   }
 
   uploadCV(file) {
-    const formData = new FormData();
-    formData.append('cv', file);
-    return fetch(`${API_URL}/users/upload-cv`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${this.token}` },
-      body: formData,
-    }).then((res) => res.json());
+    return this.upload('/users/upload-cv', 'cv', file);
   }
 
   updateJobPreferences(preferences) {

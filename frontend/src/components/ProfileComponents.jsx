@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Button, Card, Input, Alert } from './common/UI';
+import React, { useEffect, useId, useState } from 'react';
+import { Button, Card, Input, Spinner } from './common/UI';
 
 /**
  * Profile Form Component
@@ -16,6 +16,26 @@ export const ProfileForm = ({ initialData = {}, onSubmit, loading = false }) => 
   });
 
   const [errors, setErrors] = useState({});
+
+  useEffect(() => {
+    setFormData({
+      firstName: initialData.firstName || '',
+      lastName: initialData.lastName || '',
+      email: initialData.email || '',
+      phone: initialData.phone || '',
+      bio: initialData.bio || '',
+      website: initialData.website || '',
+      linkedInProfile: initialData.linkedInProfile || '',
+    });
+  }, [
+    initialData.bio,
+    initialData.email,
+    initialData.firstName,
+    initialData.lastName,
+    initialData.linkedInProfile,
+    initialData.phone,
+    initialData.website,
+  ]);
 
   const validateForm = () => {
     const newErrors = {};
@@ -129,8 +149,15 @@ export const ProfileForm = ({ initialData = {}, onSubmit, loading = false }) => 
 /**
  * File Upload Component
  */
-export const FileUpload = ({ label, accept, onFileSelect, loading = false }) => {
+export const FileUpload = ({
+  label,
+  accept,
+  onFileSelect,
+  loading = false,
+  description = 'Files upload automatically after you choose them.',
+}) => {
   const [fileName, setFileName] = useState('');
+  const inputId = useId();
 
   const handleFileChange = (e) => {
     const file = e.target.files[0];
@@ -149,26 +176,19 @@ export const FileUpload = ({ label, accept, onFileSelect, loading = false }) => 
           accept={accept}
           onChange={handleFileChange}
           className="hidden"
-          id="file-input"
+          id={inputId}
         />
-        <label htmlFor="file-input" className="cursor-pointer">
+        <label htmlFor={inputId} className="cursor-pointer">
           <div className="text-gray-600">
-            <p className="mb-2">📁 Click to upload or drag and drop</p>
+            <p className="mb-2">Choose a file to upload</p>
             <p className="text-sm text-gray-500">{fileName || 'No file selected'}</p>
+            <p className="text-xs text-gray-400 mt-2">{description}</p>
           </div>
         </label>
-        {fileName && (
-          <Button
-            variant="success"
-            size="sm"
-            disabled={loading}
-            className="mt-4"
-            onClick={() => {
-              // Upload will be handled by onFileSelect
-            }}
-          >
-            {loading ? 'Uploading...' : 'Upload'}
-          </Button>
+        {loading && (
+          <div className="mt-4 flex justify-center">
+            <Spinner size="sm" />
+          </div>
         )}
       </div>
     </Card>
@@ -179,7 +199,11 @@ export const FileUpload = ({ label, accept, onFileSelect, loading = false }) => 
  * Skills List Component
  */
 export const SkillsList = ({ skills = [], onAdd, onRemove, loading = false }) => {
-  const [newSkill, setNewSkill] = useState({ skillName: '', proficiency: 'Intermediate', yearsOfExperience: 0 });
+  const [newSkill, setNewSkill] = useState({
+    skillName: '',
+    proficiency: 'Intermediate',
+    yearsOfExperience: 0,
+  });
   const [showForm, setShowForm] = useState(false);
 
   const handleAddSkill = () => {
@@ -193,20 +217,22 @@ export const SkillsList = ({ skills = [], onAdd, onRemove, loading = false }) =>
   return (
     <Card>
       <h3 className="text-lg font-bold mb-4">Technical Skills</h3>
-      
+
       <div className="space-y-2 mb-4">
         {skills.map((skill, index) => (
           <div key={index} className="flex justify-between items-center bg-gray-50 p-3 rounded-lg">
             <div>
               <p className="font-semibold">{skill.skillName}</p>
-              <p className="text-sm text-gray-600">{skill.proficiency} • {skill.yearsOfExperience} years</p>
+              <p className="text-sm text-gray-600">
+                {skill.proficiency} • {skill.yearsOfExperience} years
+              </p>
             </div>
             {onRemove && (
               <button
                 onClick={() => onRemove(index)}
                 className="text-red-500 hover:text-red-700"
               >
-                ✕
+                ×
               </button>
             )}
           </div>
