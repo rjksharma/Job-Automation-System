@@ -3,29 +3,44 @@ import { useApplicationsStore, useJobsStore, useUserStore } from '../context/sto
 import { JobDetailPanel, JobFeed, JobSearchFilters } from '../components/JobComponents';
 import { Alert, Badge, Button, Card } from '../components/common/UI';
 
+const joinFilterValues = (values = []) =>
+  values
+    .map((value) => String(value || '').trim())
+    .filter(Boolean)
+    .join(', ');
+
 const JobsPage = () => {
   const profile = useUserStore((state) => state.profile);
   const getProfile = useUserStore((state) => state.getProfile);
 
   const searchJobs = useJobsStore((state) => state.searchJobs);
-  const getSavedJobs = useJobsStore((state) => state.getSavedJobs);
+  const getTrackedJobs = useJobsStore((state) => state.getTrackedJobs);
   const getJobDetails = useJobsStore((state) => state.getJobDetails);
+  const toggleQueuedJob = useJobsStore((state) => state.toggleQueuedJob);
   const jobs = useJobsStore((state) => state.jobs);
+  const trackedJobs = useJobsStore((state) => state.trackedJobs);
   const selectedJob = useJobsStore((state) => state.selectedJob);
   const savedJobIds = useJobsStore((state) => state.savedJobIds);
+  const queuedJobIds = useJobsStore((state) => state.queuedJobIds);
+  const trackingSummary = useJobsStore((state) => state.trackingSummary);
+  const currentFilters = useJobsStore((state) => state.filters);
   const loading = useJobsStore((state) => state.loading);
   const saveJob = useJobsStore((state) => state.saveJob);
 
   const applyForJob = useApplicationsStore((state) => state.applyForJob);
   const autoApplyJobs = useApplicationsStore((state) => state.autoApplyJobs);
 
-  const [queuedJobIds, setQueuedJobIds] = useState([]);
   const [notice, setNotice] = useState(null);
 
   const preferredFilters = useMemo(
     () => ({
-      title: profile?.jobPreferences?.preferredRoles?.[0] || '',
-      location: profile?.jobPreferences?.preferredLocations?.[0] || '',
+      title: joinFilterValues(profile?.jobPreferences?.preferredRoles || []),
+      location: joinFilterValues([
+        ...(profile?.jobPreferences?.preferredLocations || []),
+        ...(profile?.jobPreferences?.workModes || []),
+      ]),
+      jobType: joinFilterValues(profile?.jobPreferences?.jobTypes || []),
+      skills: '',
       minSalary: profile?.jobPreferences?.minSalary || '',
       maxSalary: profile?.jobPreferences?.maxSalary || '',
     }),
@@ -39,17 +54,31 @@ const JobsPage = () => {
   }, [getProfile, profile]);
 
   useEffect(() => {
-    searchJobs(preferredFilters)
-      .then(async (response) => {
-        const firstJob = response.jobs?.[0];
+    const loadInitialJobs = async () => {
+      try {
+        const response = await searchJobs(preferredFilters);
+        let nextJobs = response.jobs || [];
+
+        if (response.message) {
+          setNotice({
+            type: nextJobs.length > 0 ? 'success' : 'info',
+            message: response.message,
+          });
+        }
+
+        const firstJob = nextJobs[0];
         if (firstJob) {
           await getJobDetails(firstJob._id).catch(() => {});
         }
-      })
-      .catch(() => {});
 
-    getSavedJobs().catch(() => {});
-  }, [getJobDetails, getSavedJobs, preferredFilters, searchJobs]);
+        await getTrackedJobs().catch(() => {});
+      } catch {
+        return;
+      }
+    };
+
+    loadInitialJobs();
+  }, [getJobDetails, getTrackedJobs, preferredFilters, searchJobs]);
 
   const handleSearch = async (filters) => {
     try {
@@ -58,8 +87,40 @@ const JobsPage = () => {
       if (firstJob) {
         await getJobDetails(firstJob._id);
       }
-      setQueuedJobIds([]);
-      setNotice({ type: 'success', message: `Loaded ${response.jobs?.length || 0} matching jobs.` });
+      await getTrackedJobs().catch(() => {});
+      setNotice({
+        type: response.jobs?.length ? 'success' : 'info',
+        message:
+          response.message ||
+          (response.jobs?.length
+            ? `Loaded ${response.jobs.length} matching live jobs.`
+            : 'No live jobs matched these filters. Try removing salary or job type first.'),
+      });
+    } catch (error) {
+      setNotice({ type: 'error', message: error.message });
+    }
+  };
+
+  const handleRefreshLiveJobs = async () => {
+    try {
+      const refreshFilters =
+        currentFilters && Object.keys(currentFilters).length > 0 ? currentFilters : preferredFilters;
+      const response = await searchJobs({ ...refreshFilters, refresh: 'true' });
+      const firstJob = response.jobs?.[0];
+
+      if (firstJob) {
+        await getJobDetails(firstJob._id).catch(() => {});
+      }
+
+      await getTrackedJobs().catch(() => {});
+      setNotice({
+        type: response.jobs?.length ? 'success' : 'info',
+        message:
+          response.message ||
+          (response.jobs?.length
+            ? `Live jobs refreshed. Loaded ${response.jobs.length} matching roles.`
+            : 'Live jobs refreshed, but no jobs matched yet.'),
+      });
     } catch (error) {
       setNotice({ type: 'error', message: error.message });
     }
@@ -76,6 +137,8 @@ const JobsPage = () => {
   const handleApply = async (jobId) => {
     try {
       await applyForJob(jobId);
+      await getTrackedJobs().catch(() => {});
+      await getJobDetails(jobId).catch(() => {});
       setNotice({ type: 'success', message: 'Application submitted successfully.' });
     } catch (error) {
       setNotice({ type: 'error', message: error.message });
@@ -85,6 +148,7 @@ const JobsPage = () => {
   const handleSaveJob = async (jobId) => {
     try {
       const response = await saveJob(jobId);
+      await getTrackedJobs().catch(() => {});
       setNotice({
         type: 'success',
         message: response.saved ? 'Job saved to your shortlist.' : 'Job removed from your shortlist.',
@@ -94,10 +158,17 @@ const JobsPage = () => {
     }
   };
 
-  const handleToggleQueue = (jobId) => {
-    setQueuedJobIds((current) =>
-      current.includes(jobId) ? current.filter((id) => id !== jobId) : [...current, jobId]
-    );
+  const handleToggleQueue = async (jobId) => {
+    try {
+      const response = await toggleQueuedJob(jobId);
+      await getTrackedJobs().catch(() => {});
+      setNotice({
+        type: 'success',
+        message: response.queued ? 'Job added to your auto-apply queue.' : 'Job removed from your queue.',
+      });
+    } catch (error) {
+      setNotice({ type: 'error', message: error.message });
+    }
   };
 
   const handleRunAutoApply = async () => {
@@ -113,7 +184,10 @@ const JobsPage = () => {
         type: 'success',
         message: `Auto-apply processed ${successCount} job${successCount === 1 ? '' : 's'}.`,
       });
-      setQueuedJobIds([]);
+      await getTrackedJobs().catch(() => {});
+      if (selectedJob?._id) {
+        await getJobDetails(selectedJob._id).catch(() => {});
+      }
     } catch (error) {
       setNotice({ type: 'error', message: error.message });
     }
@@ -121,6 +195,7 @@ const JobsPage = () => {
 
   const preferredRoles = profile?.jobPreferences?.preferredRoles || [];
   const preferredLocations = profile?.jobPreferences?.preferredLocations || [];
+  const preferredSkills = (profile?.skills || []).map((skill) => skill.skillName).filter(Boolean);
 
   return (
     <div className="space-y-6 animate-float-up">
@@ -133,13 +208,22 @@ const JobsPage = () => {
             </h1>
             <p className="mt-3 max-w-3xl text-sm text-slate-600 lg:text-base">
               Use your profile preferences to surface better opportunities, inspect full recruiter
-              details, and send the strongest jobs into your automation queue.
+              details, and send the strongest current-market Naukri jobs into your automation queue.
             </p>
+            <div className="mt-5">
+              <Button variant="secondary" onClick={handleRefreshLiveJobs} disabled={loading}>
+                {loading ? 'Refreshing Naukri jobs...' : 'Refresh Naukri jobs'}
+              </Button>
+            </div>
           </div>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <Card className="rounded-[24px] bg-white p-4 text-center">
               <p className="text-2xl font-semibold text-slate-900">{jobs.length}</p>
               <p className="mt-1 text-xs uppercase tracking-[0.18em] text-slate-400">Matches</p>
+            </Card>
+            <Card className="rounded-[24px] bg-white p-4 text-center">
+              <p className="text-2xl font-semibold text-slate-900">{trackingSummary.trackedTotal || 0}</p>
+              <p className="mt-1 text-xs uppercase tracking-[0.18em] text-slate-400">Tracked</p>
             </Card>
             <Card className="rounded-[24px] bg-white p-4 text-center">
               <p className="text-2xl font-semibold text-slate-900">{savedJobIds.length}</p>
@@ -159,12 +243,61 @@ const JobsPage = () => {
         <div className="space-y-6">
           <JobSearchFilters onFilter={handleSearch} loading={loading} initialFilters={preferredFilters} />
 
+          <Card
+            title="Profile tracker"
+            subtitle="Every discovered job stays linked to this profile for later follow-up."
+          >
+            <div className="grid grid-cols-2 gap-3 text-sm text-slate-600">
+              <div className="rounded-2xl bg-slate-50 px-4 py-3">
+                <p className="text-xs uppercase tracking-[0.18em] text-slate-400">Tracked</p>
+                <p className="mt-2 text-2xl font-semibold text-slate-900">
+                  {trackingSummary.trackedTotal || 0}
+                </p>
+              </div>
+              <div className="rounded-2xl bg-slate-50 px-4 py-3">
+                <p className="text-xs uppercase tracking-[0.18em] text-slate-400">Applied</p>
+                <p className="mt-2 text-2xl font-semibold text-slate-900">
+                  {trackingSummary.appliedTotal || 0}
+                </p>
+              </div>
+            </div>
+          </Card>
+
+          <Card title="Recent tracked roles" subtitle="Profile-linked jobs you can revisit later.">
+            <div className="space-y-3">
+              {trackedJobs.length > 0 ? (
+                trackedJobs.slice(0, 5).map((job) => (
+                  <button
+                    key={job._id}
+                    type="button"
+                    onClick={() => handleSelectJob(job)}
+                    className="flex w-full items-center justify-between rounded-2xl bg-slate-50 px-4 py-3 text-left transition hover:bg-slate-100"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-slate-900">{job.title}</p>
+                      <p className="truncate text-xs text-slate-500">{job.company}</p>
+                    </div>
+                    <Badge tone={job.tracking?.status === 'Queued' ? 'brand' : 'muted'}>
+                      {job.tracking?.status || 'Discovered'}
+                    </Badge>
+                  </button>
+                ))
+              ) : (
+                <p className="text-sm text-slate-500">
+                  Search for jobs and they will start building a reusable profile-level tracker here.
+                </p>
+              )}
+            </div>
+          </Card>
+
           <Card title="Auto-apply queue" subtitle="Only send roles that are genuinely worth your profile.">
             <div className="space-y-4">
               <div className="flex flex-wrap gap-2">
                 {queuedJobIds.length > 0 ? (
                   queuedJobIds.map((jobId) => {
-                    const queuedJob = jobs.find((job) => String(job._id) === String(jobId));
+                    const queuedJob =
+                      trackedJobs.find((job) => String(job._id) === String(jobId)) ||
+                      jobs.find((job) => String(job._id) === String(jobId));
                     return (
                       <Badge key={jobId} tone="brand">
                         {queuedJob?.title || `Job ${jobId}`}
@@ -190,7 +323,10 @@ const JobsPage = () => {
         </div>
 
         <div className="space-y-6">
-          <Card title="Live feed" subtitle="Your role and location signals currently shaping this search.">
+          <Card
+            title="Live feed"
+            subtitle="Your role and location signals currently shaping this live Naukri search."
+          >
             <div className="space-y-4">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-400">Roles</p>
@@ -217,6 +353,20 @@ const JobsPage = () => {
                     ))
                   ) : (
                     <Badge tone="muted">No preferred location saved yet</Badge>
+                  )}
+                </div>
+              </div>
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-400">Skills</p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {preferredSkills.length > 0 ? (
+                    preferredSkills.map((skill) => (
+                      <Badge key={skill} tone="muted">
+                        {skill}
+                      </Badge>
+                    ))
+                  ) : (
+                    <Badge tone="muted">No profile skills saved yet</Badge>
                   )}
                 </div>
               </div>

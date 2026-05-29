@@ -132,6 +132,40 @@ export const mapJobRow = (row) => {
   };
 };
 
+export const mapTrackedJobRow = (row) => {
+  if (!row) {
+    return null;
+  }
+
+  const job = mapJobRow(row);
+
+  return {
+    ...job,
+    tracking: {
+      _id: row.tracked_id,
+      id: row.tracked_id,
+      userId: row.tracked_user_id,
+      jobId: row.tracked_job_id ?? job?._id,
+      status: row.tracking_status || 'Discovered',
+      isSaved: normalizeBoolean(row.tracked_is_saved),
+      isQueued: normalizeBoolean(row.tracked_is_queued),
+      matchScore: row.tracked_match_score !== null && row.tracked_match_score !== undefined
+        ? Number(row.tracked_match_score)
+        : null,
+      matchedSkills: parseJsonField(row.tracked_matched_skills, []),
+      matchedReasons: parseJsonField(row.tracked_matched_reasons, []),
+      searchFilters: normalizeObject(parseJsonField(row.tracked_search_filters, null)),
+      applicationId: row.application_id || null,
+      applicationStatus: row.application_status || null,
+      firstSeenAt: row.tracked_first_seen_at,
+      lastSeenAt: row.tracked_last_seen_at,
+      lastActionAt: row.tracked_last_action_at,
+      createdAt: row.tracked_created_at,
+      updatedAt: row.tracked_updated_at,
+    },
+  };
+};
+
 export const mapApplicationRow = (row, job = null) => {
   if (!row) {
     return null;

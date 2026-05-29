@@ -6,6 +6,50 @@ const mergeProfile = (currentProfile, updates) => ({
   ...(updates || {}),
 });
 
+const deriveTrackingStatus = (tracking = {}, patch = {}) => {
+  const applicationStatus = patch.applicationStatus || tracking.applicationStatus;
+  if (applicationStatus) {
+    return applicationStatus;
+  }
+
+  if (patch.status) {
+    return patch.status;
+  }
+
+  const isQueued = patch.isQueued ?? tracking.isQueued;
+  const isSaved = patch.isSaved ?? tracking.isSaved;
+
+  if (isQueued) {
+    return 'Queued';
+  }
+
+  if (isSaved) {
+    return 'Saved';
+  }
+
+  return tracking.status || 'Discovered';
+};
+
+const updateJobTracking = (job, patch = {}) => {
+  if (!job) {
+    return job;
+  }
+
+  const currentTracking = job.tracking || {};
+
+  return {
+    ...job,
+    tracking: {
+      ...currentTracking,
+      ...patch,
+      status: deriveTrackingStatus(currentTracking, patch),
+    },
+  };
+};
+
+const updateJobTrackingInList = (jobs = [], jobId, patch = {}) =>
+  jobs.map((job) => (String(job._id) === String(jobId) ? updateJobTracking(job, patch) : job));
+
 export const useAuthStore = create((set) => ({
   user: null,
   token: localStorage.getItem('token'),
@@ -164,6 +208,24 @@ export const useUserStore = create((set, get) => ({
     }
   },
 
+  deleteCV: async (cvIndex) => {
+    set({ loading: true, error: null });
+    try {
+      const response = await apiService.deleteCV(cvIndex);
+      set({
+        profile: {
+          ...mergeProfile(get().profile, response.user),
+          cvs: response.cvs || [],
+        },
+        loading: false,
+      });
+      return response;
+    } catch (error) {
+      set({ error: error.message, loading: false });
+      throw error;
+    }
+  },
+
   addExperience: async (experienceData) => {
     set({ loading: true, error: null });
     try {
@@ -275,12 +337,20 @@ export const useUserStore = create((set, get) => ({
 
 export const useJobsStore = create((set, get) => ({
   jobs: [],
+  trackedJobs: [],
   savedJobs: [],
   savedJobIds: [],
+  queuedJobIds: [],
   selectedJob: null,
   loading: false,
   error: null,
   filters: {},
+  trackingSummary: {
+    trackedTotal: 0,
+    savedTotal: 0,
+    queuedTotal: 0,
+    appliedTotal: 0,
+  },
 
   searchJobs: async (filters) => {
     set({ loading: true, error: null, filters });
@@ -289,6 +359,9 @@ export const useJobsStore = create((set, get) => ({
       set({
         jobs: response.jobs || [],
         selectedJob: response.jobs?.[0] || null,
+        queuedJobIds: response.queuedJobIds || get().queuedJobIds,
+        savedJobIds: response.savedJobIds || get().savedJobIds,
+        trackingSummary: response.trackingSummary || get().trackingSummary,
         loading: false,
       });
       return response;
@@ -333,6 +406,8 @@ export const useJobsStore = create((set, get) => ({
       set({
         savedJobs: response.savedJobs || [],
         savedJobIds: response.savedJobIds || [],
+        queuedJobIds: response.queuedJobIds || get().queuedJobIds,
+        trackingSummary: response.trackingSummary || get().trackingSummary,
       });
       return response;
     } catch (error) {
@@ -362,11 +437,73 @@ export const useJobsStore = create((set, get) => ({
         : currentSavedJobs.filter((job) => String(job._id) !== String(normalizedJobId));
 
       set({
-        savedJobIds: nextSavedJobIds,
+        savedJobIds: response.savedJobIds || nextSavedJobIds,
         savedJobs: nextSavedJobs,
+        jobs: updateJobTrackingInList(get().jobs, normalizedJobId, {
+          isSaved: response.saved,
+        }),
+        trackedJobs: updateJobTrackingInList(get().trackedJobs, normalizedJobId, {
+          isSaved: response.saved,
+        }),
+        selectedJob:
+          String(get().selectedJob?._id) === String(normalizedJobId)
+            ? updateJobTracking(get().selectedJob, { isSaved: response.saved })
+            : get().selectedJob,
+        trackingSummary: response.trackingSummary || get().trackingSummary,
         error: null,
       });
 
+      return response;
+    } catch (error) {
+      set({ error: error.message });
+      throw error;
+    }
+  },
+
+  toggleQueuedJob: async (jobId) => {
+    try {
+      const response = await apiService.toggleQueuedJob(jobId);
+      const normalizedJobId =
+        Number.isNaN(Number(response.jobId)) ? response.jobId : Number(response.jobId);
+
+      set({
+        queuedJobIds: response.queuedJobIds || get().queuedJobIds,
+        jobs: updateJobTrackingInList(get().jobs, normalizedJobId, {
+          isQueued: response.queued,
+          status: response.queued ? 'Queued' : undefined,
+        }),
+        trackedJobs: updateJobTrackingInList(get().trackedJobs, normalizedJobId, {
+          isQueued: response.queued,
+          status: response.queued ? 'Queued' : undefined,
+        }),
+        selectedJob:
+          String(get().selectedJob?._id) === String(normalizedJobId)
+            ? updateJobTracking(get().selectedJob, {
+                isQueued: response.queued,
+                status: response.queued ? 'Queued' : undefined,
+              })
+            : get().selectedJob,
+        trackingSummary: response.trackingSummary || get().trackingSummary,
+        error: null,
+      });
+
+      return response;
+    } catch (error) {
+      set({ error: error.message });
+      throw error;
+    }
+  },
+
+  getTrackedJobs: async () => {
+    set({ error: null });
+    try {
+      const response = await apiService.getTrackedJobs();
+      set({
+        trackedJobs: response.trackedJobs || [],
+        queuedJobIds: response.queuedJobIds || [],
+        savedJobIds: response.savedJobIds || get().savedJobIds,
+        trackingSummary: response.trackingSummary || get().trackingSummary,
+      });
       return response;
     } catch (error) {
       set({ error: error.message });

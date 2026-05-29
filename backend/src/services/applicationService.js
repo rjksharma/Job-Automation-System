@@ -3,6 +3,7 @@ import {
   findApplicationByUserAndJob,
 } from '../repositories/applicationRepository.js';
 import { findJobById } from '../repositories/jobRepository.js';
+import { upsertTrackedJob } from '../repositories/userJobMatchRepository.js';
 import { findUserById } from '../repositories/userRepository.js';
 import emailService from './emailService.js';
 
@@ -45,6 +46,12 @@ class ApplicationService {
       }
 
       if (existingApplication) {
+        await upsertTrackedJob(userId, jobId, {
+          trackingStatus: existingApplication.status || 'Applied',
+          isQueued: false,
+          touchAction: true,
+        });
+
         return {
           success: false,
           jobId,
@@ -115,6 +122,12 @@ class ApplicationService {
         emailDetails,
         resumeUsed: latestResume?.fileName || null,
         notes,
+      });
+
+      await upsertTrackedJob(userId, jobId, {
+        trackingStatus: application.status || 'Applied',
+        isQueued: false,
+        touchAction: true,
       });
 
       return {

@@ -14,6 +14,7 @@ import {
   updateApplicationStatus as persistApplicationStatus,
 } from '../repositories/applicationRepository.js';
 import { findJobById } from '../repositories/jobRepository.js';
+import { upsertTrackedJob } from '../repositories/userJobMatchRepository.js';
 import applicationService from '../services/applicationService.js';
 
 export const getApplications = async (req, res) => {
@@ -89,6 +90,12 @@ export const applyForJob = async (req, res) => {
       status: 'Applied',
     });
 
+    await upsertTrackedJob(req.userId, jobId, {
+      trackingStatus: 'Applied',
+      isQueued: false,
+      touchAction: true,
+    });
+
     res.status(201).json({
       message: 'Application submitted successfully',
       application,
@@ -133,6 +140,11 @@ export const updateApplicationStatus = async (req, res) => {
     }
 
     const updatedApplication = await persistApplicationStatus(req.params.id, status);
+    await upsertTrackedJob(req.userId, application.jobId, {
+      trackingStatus: status,
+      isQueued: false,
+      touchAction: true,
+    });
 
     res.json({
       message: 'Application status updated',

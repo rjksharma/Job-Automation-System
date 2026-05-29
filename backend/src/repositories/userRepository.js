@@ -72,6 +72,9 @@ export const updateUserProfile = async (userId, updates) => {
 
   const currentUser = mapUserRow(currentRow, { includePassword: true });
   const nextLocation = updates.location !== undefined ? updates.location : currentUser.location;
+  const nextExperiences =
+    updates.experiences !== undefined ? updates.experiences : currentUser.experiences;
+  const nextSkills = updates.skills !== undefined ? updates.skills : currentUser.skills;
 
   await query(
     `
@@ -83,7 +86,9 @@ export const updateUserProfile = async (userId, updates) => {
         location = ?,
         bio = ?,
         website = ?,
-        linkedin_profile = ?
+        linkedin_profile = ?,
+        experiences = ?,
+        skills = ?
       WHERE id = ?
     `,
     [
@@ -94,6 +99,8 @@ export const updateUserProfile = async (userId, updates) => {
       updates.bio ?? currentUser.bio ?? null,
       updates.website ?? currentUser.website ?? null,
       updates.linkedInProfile ?? currentUser.linkedInProfile ?? null,
+      stringifyJsonField(nextExperiences, []),
+      stringifyJsonField(nextSkills, []),
       userId,
     ]
   );
@@ -114,6 +121,23 @@ export const appendUserCv = async (userId, cv) => {
 
   const currentCvs = parseJsonField(currentRow.cvs, []);
   const nextCvs = [...currentCvs, cv];
+
+  await query('UPDATE users SET cvs = ? WHERE id = ?', [stringifyJsonField(nextCvs, []), userId]);
+  return findUserById(userId);
+};
+
+export const deleteUserCvAtIndex = async (userId, cvIndex) => {
+  const currentRow = await loadUserRowById(userId);
+  if (!currentRow) {
+    return null;
+  }
+
+  const currentCvs = parseJsonField(currentRow.cvs, []);
+  if (cvIndex < 0 || cvIndex >= currentCvs.length) {
+    return false;
+  }
+
+  const nextCvs = currentCvs.filter((_, index) => index !== cvIndex);
 
   await query('UPDATE users SET cvs = ? WHERE id = ?', [stringifyJsonField(nextCvs, []), userId]);
   return findUserById(userId);

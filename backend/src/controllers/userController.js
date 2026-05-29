@@ -7,6 +7,7 @@ import {
   appendUserCv,
   appendUserExperience,
   appendUserSkill,
+  deleteUserCvAtIndex,
   deleteUserExperienceAtIndex,
   deleteUserSkillAtIndex,
   findUserById,
@@ -17,7 +18,25 @@ import {
   updateUserSkillAtIndex,
   updateUserProfile as persistUserProfile,
 } from '../repositories/userRepository.js';
+import {
+  buildAutofillMessage,
+  mergeProfileFromCv,
+  parseCvFile,
+  summarizeAutofill,
+} from '../services/cvParsingService.js';
 import userService from '../services/userService.js';
+
+const enrichUserProfile = (user) => {
+  if (!user) {
+    return null;
+  }
+
+  const profileCompletion = userService.validateProfileCompletion(user);
+  return {
+    ...user,
+    profileCompletion,
+  };
+};
 
 export const getUserProfile = async (req, res) => {
   try {
@@ -26,12 +45,11 @@ export const getUserProfile = async (req, res) => {
       return res.status(404).json({ error: 'User not found' });
     }
 
-    const profileCompletion = userService.validateProfileCompletion(user);
-    const userWithProfileCompletion = { ...user, profileCompletion };
+    const userWithProfileCompletion = enrichUserProfile(user);
 
     res.json({
       user: userWithProfileCompletion,
-      profileCompletion,
+      profileCompletion: userWithProfileCompletion.profileCompletion,
     });
   } catch (error) {
     console.error('Get profile error:', error);
@@ -59,7 +77,7 @@ export const updateUserProfile = async (req, res) => {
 
     res.json({
       message: 'Profile updated successfully',
-      user,
+      user: enrichUserProfile(user),
     });
   } catch (error) {
     console.error('Update profile error:', error);
@@ -81,7 +99,7 @@ export const uploadProfilePhoto = async (req, res) => {
     res.json({
       message: 'Photo uploaded successfully',
       photoUrl: user.photoUrl,
-      user,
+      user: enrichUserProfile(user),
     });
   } catch (error) {
     console.error('Upload photo error:', error);
@@ -106,17 +124,87 @@ export const uploadCV = async (req, res) => {
       uploadedAt: new Date(),
     };
 
-    const user = await appendUserCv(req.userId, cv);
+    const userWithCv = await appendUserCv(req.userId, cv);
+    const fileLooksSupported = /\.(pdf|docx?)$/i.test(req.file.originalname);
+    let supportedAutofill = fileLooksSupported;
+    let autofill = {
+      applied: false,
+      fieldsUpdated: [],
+      skillsAdded: 0,
+      experiencesAdded: 0,
+    };
+    let finalUser = userWithCv;
+
+    try {
+      const parsedCv = await parseCvFile({
+        filePath: req.file.path,
+        originalName: req.file.originalname,
+      });
+
+      supportedAutofill = parsedCv.supportedAutofill;
+
+      if (parsedCv.parsedProfile && userWithCv) {
+        const mergedProfile = mergeProfileFromCv(userWithCv, parsedCv.parsedProfile);
+        autofill = summarizeAutofill(userWithCv, mergedProfile);
+
+        if (autofill.applied) {
+          finalUser = await persistUserProfile(req.userId, {
+            firstName: mergedProfile.firstName,
+            lastName: mergedProfile.lastName,
+            phone: mergedProfile.phone,
+            location: mergedProfile.location,
+            bio: mergedProfile.bio,
+            website: mergedProfile.website,
+            linkedInProfile: mergedProfile.linkedInProfile,
+            experiences: mergedProfile.experiences,
+            skills: mergedProfile.skills,
+          });
+        }
+      }
+    } catch (parseError) {
+      console.error('CV autofill parse error:', parseError);
+    }
+
+    const enrichedUser = enrichUserProfile(finalUser);
 
     res.json({
-      message: 'CV uploaded successfully',
+      message: buildAutofillMessage(autofill, supportedAutofill),
       cv,
-      cvs: user?.cvs || [cv],
-      user,
+      cvs: enrichedUser?.cvs || [cv],
+      user: enrichedUser,
+      autofill,
     });
   } catch (error) {
     console.error('Upload CV error:', error);
     res.status(500).json({ error: 'Failed to upload CV' });
+  }
+};
+
+export const deleteCV = async (req, res) => {
+  try {
+    const cvIndex = Number(req.params.index);
+
+    if (!Number.isInteger(cvIndex) || cvIndex < 0) {
+      return res.status(400).json({ error: 'Invalid CV index' });
+    }
+
+    const user = await deleteUserCvAtIndex(req.userId, cvIndex);
+    if (user === null) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    if (user === false) {
+      return res.status(404).json({ error: 'CV not found' });
+    }
+
+    res.json({
+      message: 'CV deleted successfully',
+      cvs: user.cvs,
+      user: enrichUserProfile(user),
+    });
+  } catch (error) {
+    console.error('Delete CV error:', error);
+    res.status(500).json({ error: 'Failed to delete CV' });
   }
 };
 

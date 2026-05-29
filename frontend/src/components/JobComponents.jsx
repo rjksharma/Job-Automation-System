@@ -54,12 +54,18 @@ const listOrFallback = (items, fallback) => {
   return items;
 };
 
+const hasAppliedTracking = (job) =>
+  ['Applied', 'Viewed', 'Shortlisted', 'Interview', 'Offer', 'Rejected'].includes(
+    job?.tracking?.applicationStatus || job?.tracking?.status
+  );
+
 export const JobSearchFilters = ({ onFilter, loading = false, initialFilters = {} }) => {
   const [filters, setFilters] = useState({
     title: initialFilters.title || '',
     company: initialFilters.company || '',
     location: initialFilters.location || '',
     jobType: initialFilters.jobType || '',
+    skills: initialFilters.skills || '',
     minSalary: initialFilters.minSalary || '',
     maxSalary: initialFilters.maxSalary || '',
   });
@@ -70,6 +76,7 @@ export const JobSearchFilters = ({ onFilter, loading = false, initialFilters = {
       company: initialFilters.company || '',
       location: initialFilters.location || '',
       jobType: initialFilters.jobType || '',
+      skills: initialFilters.skills || '',
       minSalary: initialFilters.minSalary || '',
       maxSalary: initialFilters.maxSalary || '',
     });
@@ -116,6 +123,13 @@ export const JobSearchFilters = ({ onFilter, loading = false, initialFilters = {
           onChange={handleChange}
           placeholder="All types"
           options={['Full-time', 'Part-time', 'Contract', 'Freelance', 'Internship']}
+        />
+        <Input
+          label="Skill keywords"
+          name="skills"
+          value={filters.skills}
+          onChange={handleChange}
+          placeholder="React, TypeScript, Node.js"
         />
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">
           <Input
@@ -171,6 +185,11 @@ export const JobCard = ({
             <Badge tone={getSourceTone(job.source)}>{job.source || 'Job board'}</Badge>
             {job.workMode && <Badge tone="muted">{job.workMode}</Badge>}
             {matchScore !== null && <Badge tone="brand">{matchScore}% match</Badge>}
+            {job.tracking?.status && job.tracking.status !== 'Discovered' && (
+              <Badge tone={job.tracking.status === 'Queued' ? 'brand' : 'success'}>
+                {job.tracking.status}
+              </Badge>
+            )}
           </div>
           <h3 className="mt-3 text-lg font-semibold text-slate-900">{job.title}</h3>
           <p className="mt-1 text-sm text-slate-500">{job.company}</p>
@@ -224,23 +243,25 @@ export const JobCard = ({
         <Button
           variant="primary"
           size="sm"
+          disabled={hasAppliedTracking(job)}
           onClick={(event) => {
             event.stopPropagation();
             onApply(job._id);
           }}
         >
           <FiSend className="h-4 w-4" />
-          Apply now
+          {hasAppliedTracking(job) ? 'Applied' : 'Apply now'}
         </Button>
         <Button
           variant={isQueued ? 'secondary' : 'outline'}
           size="sm"
+          disabled={hasAppliedTracking(job)}
           onClick={(event) => {
             event.stopPropagation();
             onToggleQueue(job._id);
           }}
         >
-          {isQueued ? 'Queued' : 'Queue auto-apply'}
+          {hasAppliedTracking(job) ? 'Tracked in pipeline' : isQueued ? 'Queued' : 'Queue auto-apply'}
         </Button>
       </div>
     </button>
@@ -273,8 +294,8 @@ export const JobFeed = ({
   if (jobs.length === 0) {
     return (
       <EmptyState
-        title="No matching jobs yet"
-        description="Try widening your role or location filters, or update your profile preferences for better matches."
+        title="No live matches yet"
+        description="Try widening your role or location filters, then refresh the live Naukri feed again."
       />
     );
   }
@@ -283,6 +304,10 @@ export const JobFeed = ({
   const preferredSkills = (profile?.skills || []).map((skill) => skill.skillName.toLowerCase());
 
   const computeMatchScore = (job) => {
+    if (job.tracking?.matchScore !== null && job.tracking?.matchScore !== undefined) {
+      return job.tracking.matchScore;
+    }
+
     let score = 45;
     if (preferredRoles.some((role) => job.title?.toLowerCase().includes(role.toLowerCase()))) score += 20;
     if ((job.skills || []).some((skill) => preferredSkills.includes(skill.toLowerCase()))) score += 20;
@@ -327,6 +352,11 @@ export const JobDetailPanel = ({ job, onApply, onSave, isSaved, isQueued, onTogg
         <Badge tone={getSourceTone(job.source)}>{job.source || 'Job board'}</Badge>
         {job.workMode && <Badge tone="muted">{job.workMode}</Badge>}
         {job.level && <Badge tone="muted">{job.level}</Badge>}
+        {job.tracking?.status && job.tracking.status !== 'Discovered' && (
+          <Badge tone={job.tracking.status === 'Queued' ? 'brand' : 'success'}>
+            {job.tracking.status}
+          </Badge>
+        )}
       </div>
 
       <div className="mt-4">
@@ -358,12 +388,20 @@ export const JobDetailPanel = ({ job, onApply, onSave, isSaved, isQueued, onTogg
       </div>
 
       <div className="mt-6 flex flex-wrap gap-3">
-        <Button variant="primary" onClick={() => onApply(job._id)}>
+        <Button variant="primary" onClick={() => onApply(job._id)} disabled={hasAppliedTracking(job)}>
           <FiSend className="h-4 w-4" />
-          Apply manually
+          {hasAppliedTracking(job) ? 'Already applied' : 'Apply manually'}
         </Button>
-        <Button variant={isQueued ? 'secondary' : 'outline'} onClick={() => onToggleQueue(job._id)}>
-          {isQueued ? 'In auto-apply queue' : 'Queue auto-apply'}
+        <Button
+          variant={isQueued ? 'secondary' : 'outline'}
+          onClick={() => onToggleQueue(job._id)}
+          disabled={hasAppliedTracking(job)}
+        >
+          {hasAppliedTracking(job)
+            ? 'Tracked in application pipeline'
+            : isQueued
+              ? 'In auto-apply queue'
+              : 'Queue auto-apply'}
         </Button>
         <Button variant={isSaved ? 'subtle' : 'outline'} onClick={() => onSave(job._id)}>
           <FiBookmark className={isSaved ? 'fill-current' : ''} />

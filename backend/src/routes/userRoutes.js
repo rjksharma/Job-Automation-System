@@ -10,6 +10,7 @@ router.get('/profile', authenticate, userController.getUserProfile);
 router.put('/profile', authenticate, userController.updateUserProfile);
 router.post('/upload-photo', authenticate, upload.single('photo'), validateFileUpload, userController.uploadProfilePhoto);
 router.post('/upload-cv', authenticate, upload.single('cv'), validateFileUpload, userController.uploadCV);
+router.delete('/cv/:index', authenticate, userController.deleteCV);
 router.put('/preferences', authenticate, userController.updateJobPreferences);
 router.put('/automation-settings', authenticate, userController.updateAutomationSettings);
 router.post('/experience', authenticate, userController.addExperience);

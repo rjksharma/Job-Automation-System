@@ -102,6 +102,28 @@ const schemaStatements = [
       CONSTRAINT uq_saved_job UNIQUE (user_id, job_id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
   `,
+  `
+    CREATE TABLE IF NOT EXISTS user_job_matches (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      user_id INT NOT NULL,
+      job_id INT NOT NULL,
+      tracking_status VARCHAR(50) NOT NULL DEFAULT 'Discovered',
+      is_saved TINYINT(1) NOT NULL DEFAULT 0,
+      is_queued TINYINT(1) NOT NULL DEFAULT 0,
+      match_score INT,
+      matched_skills LONGTEXT,
+      matched_reasons LONGTEXT,
+      search_filters LONGTEXT,
+      first_seen_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      last_seen_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      last_action_at DATETIME,
+      created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      CONSTRAINT fk_user_job_matches_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+      CONSTRAINT fk_user_job_matches_job FOREIGN KEY (job_id) REFERENCES jobs(id) ON DELETE CASCADE,
+      CONSTRAINT uq_user_job_match UNIQUE (user_id, job_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+  `,
 ];
 
 const getDatabaseConfig = () => ({

@@ -17,6 +17,7 @@ const ProfilePage = () => {
   const updateProfile = useUserStore((state) => state.updateProfile);
   const uploadPhoto = useUserStore((state) => state.uploadPhoto);
   const uploadCV = useUserStore((state) => state.uploadCV);
+  const deleteCV = useUserStore((state) => state.deleteCV);
   const addSkill = useUserStore((state) => state.addSkill);
   const addExperience = useUserStore((state) => state.addExperience);
   const updateSkill = useUserStore((state) => state.updateSkill);
@@ -37,8 +38,8 @@ const ProfilePage = () => {
 
   const handleAction = async (action, successMessage) => {
     try {
-      await action();
-      setNotice({ type: 'success', message: successMessage });
+      const result = await action();
+      setNotice({ type: 'success', message: result?.message || successMessage });
     } catch (actionError) {
       setNotice({ type: 'error', message: actionError.message });
     }
@@ -175,7 +176,7 @@ const ProfilePage = () => {
             label="Upload CV"
             accept=".pdf,.doc,.docx"
             loading={loading}
-            description="Keep one or more CV versions ready for different job families."
+            description="Upload a resume to auto-fill profile details, skills, and experience. You can still edit everything after review."
             onFileSelect={(file) =>
               handleAction(() => uploadCV(file), 'CV uploaded successfully.')
             }
@@ -185,18 +186,34 @@ const ProfilePage = () => {
             <div className="space-y-3">
               {uploadedCvs.length > 0 ? (
                 uploadedCvs.map((cv, index) => (
-                  <a
+                  <div
                     key={`${cv.url}-${index}`}
-                    href={apiService.getAssetUrl(cv.url)}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="block rounded-[20px] border border-slate-200 bg-slate-50 p-4 transition hover:border-[#0a66c2] hover:bg-[#0a66c2]/[0.04]"
+                    className="relative rounded-[20px] border border-slate-200 bg-slate-50 p-4 pr-12 transition hover:border-[#0a66c2] hover:bg-[#0a66c2]/[0.04]"
                   >
-                    <p className="font-semibold text-slate-900">{cv.fileName}</p>
-                    <p className="mt-1 text-sm text-slate-500">
-                      Uploaded {new Date(cv.uploadedAt).toLocaleDateString('en-IN')}
-                    </p>
-                  </a>
+                    <button
+                      type="button"
+                      aria-label={`Delete ${cv.fileName}`}
+                      className="absolute right-3 top-3 flex h-7 w-7 items-center justify-center rounded-full bg-white text-sm font-semibold text-slate-400 shadow-sm transition hover:bg-rose-50 hover:text-rose-600"
+                      onClick={() => {
+                        if (window.confirm(`Delete CV "${cv.fileName}"?`)) {
+                          handleAction(() => deleteCV(index), 'CV deleted successfully.');
+                        }
+                      }}
+                    >
+                      x
+                    </button>
+                    <a
+                      href={apiService.getAssetUrl(cv.url)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="block"
+                    >
+                      <p className="font-semibold text-slate-900">{cv.fileName}</p>
+                      <p className="mt-1 text-sm text-slate-500">
+                        Uploaded {new Date(cv.uploadedAt).toLocaleDateString('en-IN')}
+                      </p>
+                    </a>
+                  </div>
                 ))
               ) : (
                 <p className="text-sm text-slate-500">No CV uploaded yet.</p>

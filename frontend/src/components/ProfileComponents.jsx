@@ -333,29 +333,17 @@ export const SkillsList = ({
               key={`${skill.skillName}-${index}`}
               className="rounded-[22px] border border-slate-200 bg-slate-50 p-4"
             >
-              <div className="flex items-center justify-between gap-3">
+              <div className="flex items-start justify-between gap-3">
                 <div>
                   <p className="font-semibold text-slate-900">{skill.skillName}</p>
                   <p className="mt-2 text-sm text-slate-500">{skill.yearsOfExperience} years of experience</p>
                 </div>
-                <div className="flex flex-wrap items-center justify-end gap-2">
-                  <Badge tone="brand">{skill.proficiency}</Badge>
-                  <Button variant="ghost" size="sm" onClick={() => handleEditSkill(skill, index)}>
-                    Edit
-                  </Button>
-                  <Button
-                    variant="danger"
-                    size="sm"
-                    onClick={() => {
-                      if (onDelete && window.confirm(`Delete skill "${skill.skillName}"?`)) {
-                        onDelete(index);
-                      }
-                    }}
-                    disabled={loading}
-                  >
-                    Delete
-                  </Button>
-                </div>
+                <Badge tone="brand">{skill.proficiency}</Badge>
+              </div>
+              <div className="mt-4">
+                <Button variant="ghost" size="sm" onClick={() => handleEditSkill(skill, index)}>
+                  Edit
+                </Button>
               </div>
             </div>
           ))
@@ -403,6 +391,22 @@ export const SkillsList = ({
             <Button variant="ghost" size="sm" onClick={resetSkillForm}>
               Cancel
             </Button>
+            {editingIndex !== null && (
+              <Button
+                variant="danger"
+                size="sm"
+                onClick={() => {
+                  const skillName = skills[editingIndex]?.skillName || 'this skill';
+                  if (onDelete && window.confirm(`Delete skill "${skillName}"?`)) {
+                    onDelete(editingIndex);
+                    resetSkillForm();
+                  }
+                }}
+                disabled={loading}
+              >
+                Delete
+              </Button>
+            )}
           </div>
         </div>
       )}
@@ -456,6 +460,89 @@ export const ExperienceList = ({
     setShowForm(true);
   };
 
+  const renderExperienceForm = () => (
+    <div className="mt-4 grid gap-4 rounded-[24px] border border-slate-200 bg-white p-5 md:grid-cols-2">
+      <Input
+        label="Company"
+        value={formData.company}
+        onChange={(event) =>
+          setFormData((current) => ({ ...current, company: event.target.value }))
+        }
+      />
+      <Input
+        label="Role"
+        value={formData.role}
+        onChange={(event) =>
+          setFormData((current) => ({ ...current, role: event.target.value }))
+        }
+      />
+      <Input
+        label="Start date"
+        type="date"
+        value={formData.startDate}
+        onChange={(event) =>
+          setFormData((current) => ({ ...current, startDate: event.target.value }))
+        }
+      />
+      <Input
+        label="End date"
+        type="date"
+        value={formData.endDate}
+        onChange={(event) =>
+          setFormData((current) => ({ ...current, endDate: event.target.value }))
+        }
+        disabled={formData.currentlyWorking}
+      />
+      <label className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-medium text-slate-700 md:col-span-2">
+        <input
+          type="checkbox"
+          checked={formData.currentlyWorking}
+          onChange={(event) =>
+            setFormData((current) => ({
+              ...current,
+              currentlyWorking: event.target.checked,
+            }))
+          }
+        />
+        I currently work here
+      </label>
+      <Textarea
+        label="Key impact"
+        value={formData.description}
+        onChange={(event) =>
+          setFormData((current) => ({ ...current, description: event.target.value }))
+        }
+        rows={4}
+        className="md:col-span-2"
+        placeholder="Built reusable React workflows, improved API performance, automated reporting, and so on."
+      />
+      <div className="flex flex-wrap gap-3 md:col-span-2">
+        <Button variant="primary" size="sm" onClick={handleSubmit} disabled={loading}>
+          {loading ? 'Saving...' : editingIndex !== null ? 'Update experience' : 'Save experience'}
+        </Button>
+        <Button variant="ghost" size="sm" onClick={resetExperienceForm}>
+          Cancel
+        </Button>
+        {editingIndex !== null && (
+          <Button
+            variant="danger"
+            size="sm"
+            onClick={() => {
+              const companyName = experiences[editingIndex]?.company || 'this experience';
+              if (onDelete && window.confirm(`Delete experience at ${companyName}?`)) {
+                onDelete(editingIndex);
+                resetExperienceForm();
+              }
+            }}
+            disabled={loading}
+          >
+            Delete
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+
   return (
     <Card
       title="Experience timeline"
@@ -493,26 +580,15 @@ export const ExperienceList = ({
                   {experience.currentlyWorking ? 'Present' : formatDateLabel(experience.endDate)}
                 </Badge>
               </div>
-              <div className="mt-4 flex flex-wrap gap-2">
-                <Button variant="ghost" size="sm" onClick={() => handleEditExperience(experience, index)}>
-                  Edit
-                </Button>
-                <Button
-                  variant="danger"
-                  size="sm"
-                  onClick={() => {
-                    if (onDelete && window.confirm(`Delete experience at ${experience.company}?`)) {
-                      onDelete(index);
-                    }
-                  }}
-                  disabled={loading}
-                >
-                  Delete
-                </Button>
-              </div>
               {experience.description && (
                 <p className="mt-3 text-sm leading-6 text-slate-600">{experience.description}</p>
               )}
+              <div className="mt-4">
+                <Button variant="ghost" size="sm" onClick={() => handleEditExperience(experience, index)}>
+                  Edit
+                </Button>
+              </div>
+              {showForm && editingIndex === index && renderExperienceForm()}
             </div>
           ))
         ) : (
@@ -521,72 +597,7 @@ export const ExperienceList = ({
           </div>
         )}
 
-        {showForm && (
-          <div className="grid gap-4 rounded-[24px] border border-slate-200 bg-slate-50 p-5 md:grid-cols-2">
-            <Input
-              label="Company"
-              value={formData.company}
-              onChange={(event) =>
-                setFormData((current) => ({ ...current, company: event.target.value }))
-              }
-            />
-            <Input
-              label="Role"
-              value={formData.role}
-              onChange={(event) =>
-                setFormData((current) => ({ ...current, role: event.target.value }))
-              }
-            />
-            <Input
-              label="Start date"
-              type="date"
-              value={formData.startDate}
-              onChange={(event) =>
-                setFormData((current) => ({ ...current, startDate: event.target.value }))
-              }
-            />
-            <Input
-              label="End date"
-              type="date"
-              value={formData.endDate}
-              onChange={(event) =>
-                setFormData((current) => ({ ...current, endDate: event.target.value }))
-              }
-              disabled={formData.currentlyWorking}
-            />
-            <label className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-medium text-slate-700 md:col-span-2">
-              <input
-                type="checkbox"
-                checked={formData.currentlyWorking}
-                onChange={(event) =>
-                  setFormData((current) => ({
-                    ...current,
-                    currentlyWorking: event.target.checked,
-                  }))
-                }
-              />
-              I currently work here
-            </label>
-            <Textarea
-              label="Key impact"
-              value={formData.description}
-              onChange={(event) =>
-                setFormData((current) => ({ ...current, description: event.target.value }))
-              }
-              rows={4}
-              className="md:col-span-2"
-              placeholder="Built reusable React workflows, improved API performance, automated reporting, and so on."
-            />
-            <div className="flex gap-3 md:col-span-2">
-              <Button variant="primary" size="sm" onClick={handleSubmit} disabled={loading}>
-                {loading ? 'Saving...' : editingIndex !== null ? 'Update experience' : 'Save experience'}
-              </Button>
-              <Button variant="ghost" size="sm" onClick={resetExperienceForm}>
-                Cancel
-              </Button>
-            </div>
-          </div>
-        )}
+        {showForm && editingIndex === null && renderExperienceForm()}
       </div>
     </Card>
   );

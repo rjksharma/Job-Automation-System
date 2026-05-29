@@ -184,6 +184,12 @@ class ApiService {
     return this.upload('/users/upload-cv', 'cv', file);
   }
 
+  deleteCV(cvIndex) {
+    return this.request(`/users/cv/${cvIndex}`, {
+      method: 'DELETE',
+    });
+  }
+
   updateJobPreferences(preferences) {
     return this.request('/users/preferences', {
       method: 'PUT',
@@ -264,8 +270,21 @@ class ApiService {
     });
   }
 
+  toggleQueuedJob(jobId) {
+    return this.request('/jobs/queue', {
+      method: 'POST',
+      body: JSON.stringify({ jobId }),
+    });
+  }
+
   getSavedJobs() {
     return this.request('/jobs/saved', {
+      method: 'GET',
+    });
+  }
+
+  getTrackedJobs() {
+    return this.request('/jobs/tracked', {
       method: 'GET',
     });
   }
